@@ -4,276 +4,371 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121a29">
 <title>Controle Familiar</title>
-
 <style>
-* { box-sizing: border-box; }
-
-body {
-    font-family: Arial, sans-serif;
-    background: #f0f4f8;
-    margin: 0;
-    color: #243447;
-}
-
-header {
-    background: #123456;
-    color: white;
-    padding: 20px;
-    text-align: center;
-}
-
-main {
-    max-width: 600px;
-    margin: auto;
-    padding: 15px;
-}
-
-.card {
-    background: white;
-    padding: 20px;
-    border-radius: 15px;
-    margin-bottom: 15px;
-    box-shadow: 0 3px 10px #00000010;
-}
-
-input, select, button {
-    width: 100%;
-    padding: 13px;
-    margin: 7px 0;
-    border-radius: 8px;
-    border: 1px solid #ccc;
-    font-size: 16px;
-}
-
-button {
-    background: #167c52;
-    color: white;
-    border: none;
-    font-weight: bold;
-}
-
-.verde { color: #167c52; }
-.vermelho { color: #d43b3b; }
-
-.item {
-    border-bottom: 1px solid #ddd;
-    padding: 12px 0;
-}
-
-.excluir { background: #d43b3b; }
+*{box-sizing:border-box}
+body{margin:0;background:#121a29;color:white;font:16px Arial,sans-serif}
+main{max-width:650px;margin:auto;padding:12px}
+h2{font-size:20px;font-weight:normal}
+button,input,select{width:100%;min-height:46px;margin:4px 0;padding:10px;font-size:16px;border:0;border-radius:2px}
+button{background:#1f57a6;color:white;cursor:pointer}
+input,select{background:white;color:#222}
+.row{display:flex;gap:5px}
+.row button{flex:1;min-width:0;font-size:14px}
+#resumo{white-space:pre-line;line-height:1.7;padding:12px 0}
+.item{padding:8px 0;border-bottom:1px solid #344052}
+.item p{white-space:pre-line;line-height:1.5}
+dialog{background:#202b3b;color:white;border:1px solid #45536a;width:95%;max-width:550px;max-height:85vh;overflow:auto}
+dialog::backdrop{background:#000a}
+label{display:block;margin-top:8px}
+.barra{height:18px;margin:6px 0 12px}
+[hidden]{display:none!important}
 </style>
 </head>
-
 <body>
-
-<header>
-<h1>Controle Familiar</h1>
-<p>Planejamento financeiro</p>
-</header>
-
 <main>
-
-<div class="card">
-<label>Mês de referência</label>
-<input type="month" id="mes">
+<h2>CONTROLE FAMILIAR</h2>
+<section id="login">
+<form id="loginForm">
+<input id="email" type="email" placeholder="E-mail" required>
+<input id="senha" type="password" placeholder="Senha" required>
+<button>Entrar</button>
+</form>
+</section>
+<section id="painel" hidden>
+<div class="row" id="meses"></div>
+<div class="row">
+<button onclick="sincronizar()">Sincronizar</button>
+<button onclick="sair()">Sair</button>
 </div>
-
-<div class="card">
-<h2>Resumo financeiro</h2>
-
-<p>Receitas</p>
-<h2 class="verde" id="receitas">R$ 0,00</h2>
-
-<p>Despesas</p>
-<h2 class="vermelho" id="despesas">R$ 0,00</h2>
-
-<p>Saldo previsto</p>
-<h2 id="saldo">R$ 0,00</h2>
-
-<p>Contas pendentes</p>
-<h3 id="pendentes">R$ 0,00</h3>
-</div>
-
-<div class="card">
-<h2>Novo lançamento</h2>
-
-<input id="descricao" placeholder="Descrição">
-
-<input id="valor" type="number"
-min="0.01" step="0.01"
-placeholder="Valor em reais">
-
-<select id="tipo">
-<option value="receita">Receita</option>
-<option value="fixa">Despesa fixa</option>
-<option value="variavel">Despesa variável</option>
-</select>
-
-<select id="status">
-<option value="pendente">Pendente</option>
-<option value="pago">Pago / Recebido</option>
-</select>
-
-<button onclick="adicionar()">
-Adicionar lançamento
-</button>
-</div>
-
-<div class="card">
-<h2>Lançamentos do mês</h2>
+<div id="resumo"></div>
+<button onclick="abrir()">+ Novo lançamento</button>
+<button onclick="graficos()">Planejamento e gráficos</button>
 <div id="lista"></div>
-</div>
-
+</section>
 </main>
 
+<dialog id="formulario">
+<h2 id="titulo"></h2>
+<form id="cadastro">
+<label>Descrição</label>
+<input id="descricao" required>
+<label>Tipo</label>
+<select id="tipo">
+<option>Despesa</option>
+<option>Receita</option>
+</select>
+<label>Categoria</label>
+<select id="categoria">
+<option>Fixa</option>
+<option>Variável</option>
+<option>Parcelada</option>
+<option>Salário</option>
+<option>Outros</option>
+</select>
+<label>Valor por mês ou parcela</label>
+<input id="valor" inputmode="decimal" placeholder="120,50" required>
+<div id="parcelas">
+<label>Quantidade de meses / parcelas</label>
+<select id="quantidade">
+<option>1</option>
+<option>2</option>
+<option>3</option>
+</select>
+</div>
+<button>Salvar</button>
+<button type="button" onclick="$('formulario').close()">Cancelar</button>
+</form>
+</dialog>
+
+<dialog id="janelaGraficos">
+<h2>Planejamento de três meses</h2>
+<div id="grafico"></div>
+<button onclick="$('janelaGraficos').close()">Fechar</button>
+</dialog>
+
 <script>
+const URL_BASE='https://uizbahfepzslcbbolftg.supabase.co';
+const CHAVE='sb_publishable_cnSoZSfTQDVtKKzI7tBVRQ_NeyV4nRF';
+const $=id=>document.getElementById(id);
 
-let dados = JSON.parse(
-    localStorage.getItem("controleFamiliar") || "[]"
-);
+let token=null,refresh=null,familia=null;
+let registros=[],editando=null;
 
-const campo = id => document.getElementById(id);
+const nomes=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
-let hoje = new Date();
-
-campo("mes").value =
-    hoje.getFullYear() + "-" +
-    String(hoje.getMonth() + 1).padStart(2, "0");
-
-campo("mes").addEventListener("change", atualizar);
-
-function moeda(valor) {
-    return valor.toLocaleString("pt-BR", {
-        style: "currency",
-        currency: "BRL"
-    });
+function mesData(d){
+return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
 }
 
-function salvar() {
-    localStorage.setItem(
-        "controleFamiliar",
-        JSON.stringify(dados)
-    );
-    atualizar();
+const base=mesData(new Date());
+let mesAtual=base;
+
+function avancar(m,n){
+const [a,b]=m.split('-').map(Number);
+return mesData(new Date(a,b-1+n,1));
 }
 
-function adicionar() {
-
-    let descricao = campo("descricao").value.trim();
-    let valor = Number(campo("valor").value);
-    let tipo = campo("tipo").value;
-    let status = campo("status").value;
-    let mes = campo("mes").value;
-
-    if (!descricao || !Number.isFinite(valor)
-        || valor <= 0 || !mes) {
-        alert("Preencha os campos corretamente.");
-        return;
-    }
-
-    dados.push({
-        id: crypto.randomUUID(),
-        descricao,
-        valor,
-        tipo,
-        status,
-        mes
-    });
-
-    campo("descricao").value = "";
-    campo("valor").value = "";
-
-    salvar();
+function moeda(v){
+return (v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 }
 
-function excluir(id) {
-    if (confirm("Excluir este lançamento?")) {
-        dados = dados.filter(item => item.id !== id);
-        salvar();
-    }
+function centavos(v){
+return Math.round(Number(v)*100);
 }
 
-function alterarStatus(id) {
-    let item = dados.find(item => item.id === id);
-
-    if (item) {
-        item.status = item.status === "pago"
-            ? "pendente" : "pago";
-        salvar();
-    }
+async function auth(tipo,dados){
+const r=await fetch(URL_BASE+'/auth/v1/token?grant_type='+tipo,{
+method:'POST',
+headers:{apikey:CHAVE,'Content-Type':'application/json'},
+body:JSON.stringify(dados)
+});
+if(!r.ok)throw Error('Confira o e-mail, a senha e a conexão.');
+return r.json();
 }
 
-function atualizar() {
-
-    let receitas = 0;
-    let despesas = 0;
-    let pendentes = 0;
-
-    let lista = campo("lista");
-    lista.replaceChildren();
-
-    let registros = dados.filter(
-        item => item.mes === campo("mes").value
-    );
-
-    registros.forEach(item => {
-
-        if (item.tipo === "receita") {
-            receitas += item.valor;
-        } else {
-            despesas += item.valor;
-
-            if (item.status === "pendente") {
-                pendentes += item.valor;
-            }
-        }
-
-        let div = document.createElement("div");
-        div.className = "item";
-
-        let nome = document.createElement("strong");
-        nome.textContent = item.descricao;
-
-        let valor = document.createElement("p");
-        valor.textContent = moeda(item.valor);
-
-        valor.className = item.tipo === "receita"
-            ? "verde" : "vermelho";
-
-        let status = document.createElement("p");
-        status.textContent = item.tipo + " - " + item.status;
-
-        let botao = document.createElement("button");
-
-        botao.textContent = item.status === "pago"
-            ? "Marcar pendente"
-            : "Marcar pago / recebido";
-
-        botao.onclick = () => alterarStatus(item.id);
-
-        let apagar = document.createElement("button");
-        apagar.className = "excluir";
-        apagar.textContent = "Excluir";
-        apagar.onclick = () => excluir(item.id);
-
-        div.append(nome, valor, status, botao, apagar);
-        lista.appendChild(div);
-    });
-
-    if (registros.length === 0) {
-        lista.textContent = "Nenhum lançamento neste mês.";
-    }
-
-    campo("receitas").textContent = moeda(receitas);
-    campo("despesas").textContent = moeda(despesas);
-    campo("saldo").textContent = moeda(receitas - despesas);
-    campo("pendentes").textContent = moeda(pendentes);
+async function api(metodo,tabela,params={},dados){
+const endereco=URL_BASE+'/rest/v1/'+tabela+'?'+new URLSearchParams(params);
+const enviar=()=>fetch(endereco,{
+method:metodo,
+headers:{
+apikey:CHAVE,
+Authorization:'Bearer '+token,
+'Content-Type':'application/json',
+Prefer:'return=representation'
+},
+body:dados===undefined?undefined:JSON.stringify(dados)
+});
+let r=await enviar();
+if(r.status===401&&refresh){
+const s=await auth('refresh_token',{refresh_token:refresh});
+token=s.access_token;
+refresh=s.refresh_token;
+r=await enviar();
+}
+if(!r.ok)throw Error('Erro no banco: '+r.status);
+const texto=await r.text();
+return texto?JSON.parse(texto):[];
 }
 
+$('loginForm').onsubmit=async e=>{
+e.preventDefault();
+try{
+const s=await auth('password',{
+email:$('email').value.trim(),
+password:$('senha').value
+});
+token=s.access_token;
+refresh=s.refresh_token;
+const m=await api('GET','membros',{select:'familia_id'});
+if(m.length!==1)throw Error('Conta familiar não encontrada.');
+familia=m[0].familia_id;
+await carregar();
+$('senha').value='';
+$('login').hidden=true;
+$('painel').hidden=false;
 atualizar();
+}catch(e){sair();alert(e.message);}
+};
 
+async function carregar(){
+let linhas=[];
+while(true){
+const pagina=await api('GET','lancamentos',{
+select:'*',
+familia_id:'eq.'+familia,
+vencimento:'gte.'+base+'-01',
+and:'(vencimento.lt.'+avancar(base,3)+'-01)',
+order:'id.asc',
+limit:100,
+offset:linhas.length
+});
+linhas.push(...pagina);
+if(pagina.length<100)break;
+}
+registros=linhas;
+}
+
+async function sincronizar(){
+try{
+await carregar();
+atualizar();
+}catch(e){alert(e.message);}
+}
+
+function sair(){
+token=null;
+refresh=null;
+familia=null;
+registros=[];
+$('painel').hidden=true;
+$('login').hidden=false;
+$('lista').replaceChildren();
+$('senha').value='';
+}
+
+function dados(m){
+return registros.filter(x=>x.vencimento.slice(0,7)===m);
+}
+
+function totais(m){
+let r=0,d=0,p=0;
+dados(m).forEach(x=>{
+const v=centavos(x.valor);
+if(x.tipo==='receita')r+=v;
+else{
+d+=v;
+if(!x.pago)p+=v;
+}
+});
+return [r,d,p];
+}
+
+function botao(t,f){
+const b=document.createElement('button');
+b.textContent=t;
+b.onclick=f;
+return b;
+}
+
+function atualizar(){
+$('meses').replaceChildren();
+for(let i=0;i<3;i++){
+const m=avancar(base,i);
+const nome=nomes[Number(m.slice(5))-1].slice(0,3)+'/'+m.slice(0,4);
+$('meses').append(botao((m===mesAtual?'> ':'')+nome,()=>{
+mesAtual=m;
+atualizar();
+}));
+}
+const [r,d,p]=totais(mesAtual);
+$('resumo').textContent=
+'Receitas: '+moeda(r)+'\n'+
+'Despesas: '+moeda(d)+'\n'+
+'Saldo previsto: '+moeda(r-d)+'\n'+
+'A pagar: '+moeda(p);
+
+$('lista').replaceChildren();
+
+dados(mesAtual).forEach(x=>{
+const item=document.createElement('div');
+item.className='item';
+const texto=document.createElement('p');
+const estado=x.tipo==='receita'?
+(x.pago?'Recebido':'A receber'):
+(x.pago?'Pago':'Pendente');
+texto.textContent=x.descricao+' | '+moeda(centavos(x.valor))+'\n'+
+(x.tipo==='receita'?'Receita':'Despesa')+' - '+(x.categoria||'Outros')+' - '+estado;
+item.append(texto);
+
+const linha=document.createElement('div');
+linha.className='row';
+linha.append(
+botao('Alternar status',()=>status(x)),
+botao('Editar',()=>abrir(x)),
+botao('Excluir',()=>excluir(x))
+);
+item.append(linha);
+$('lista').append(item);
+});
+
+if(!dados(mesAtual).length)
+$('lista').textContent='Nenhum lançamento neste mês.';
+}
+
+function abrir(x=null){
+editando=x;
+$('titulo').textContent=x?'Editar lançamento':'Novo lançamento';
+$('descricao').value=x?x.descricao:'';
+$('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';
+$('categoria').value=x?(x.categoria||'Outros'):'Variável';
+$('valor').value=x?String(x.valor).replace('.',','):'';
+$('quantidade').value='1';
+$('parcelas').hidden=!!x;
+$('formulario').showModal();
+}
+
+$('cadastro').onsubmit=async e=>{
+e.preventDefault();
+const texto=$('valor').value.trim().replace(',','.');
+const v=Number(texto);
+const nome=$('descricao').value.trim();
+
+if(!nome||!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){
+alert('Informe uma descrição e um valor válido.');
+return;
+}
+
+const dados={
+descricao:nome,
+tipo:$('tipo').value.toLowerCase(),
+categoria:$('categoria').value,
+valor:v.toFixed(2)
+};
+
+try{
+if(editando){
+await api('PATCH','lancamentos',{id:'eq.'+editando.id},dados);
+}else{
+const n=Number($('quantidade').value);
+if(avancar(mesAtual,n-1)>avancar(base,2)){
+alert('Escolha menos meses.');
+return;
+}
+const novos=[];
+for(let i=0;i<n;i++){
+novos.push({
+...dados,
+descricao:nome+(n>1&&dados.categoria==='Parcelada'?' ('+(i+1)+'/'+n+')':''),
+familia_id:familia,
+vencimento:avancar(mesAtual,i)+'-01',
+pago:false
+});
+}
+await api('POST','lancamentos',{},novos);
+}
+$('formulario').close();
+await sincronizar();
+}catch(e){alert(e.message);}
+};
+
+async function status(x){
+try{
+await api('PATCH','lancamentos',{id:'eq.'+x.id},{pago:!x.pago});
+await sincronizar();
+}catch(e){alert(e.message);}
+}
+
+async function excluir(x){
+if(!confirm('Excluir este lançamento?'))return;
+try{
+await api('DELETE','lancamentos',{id:'eq.'+x.id});
+await sincronizar();
+}catch(e){alert(e.message);}
+}
+
+function graficos(){
+$('grafico').replaceChildren();
+for(let i=0;i<3;i++){
+const m=avancar(base,i);
+const [r,d]=totais(m);
+const titulo=document.createElement('p');
+titulo.textContent=nomes[Number(m.slice(5))-1]+'/'+m.slice(0,4)+' | Saldo: '+moeda(r-d);
+$('grafico').append(titulo);
+
+[['Receitas',r,'#26a659'],['Despesas',d,'#cc4040']].forEach(([nome,v,cor])=>{
+const label=document.createElement('div');
+label.textContent=nome+': '+moeda(v);
+const barra=document.createElement('div');
+barra.className='barra';
+barra.style.backgroundColor=cor;
+barra.style.width=(v/Math.max(r,d,1)*100)+'%';
+$('grafico').append(label,barra);
+});
+}
+$('janelaGraficos').showModal();
+}
 </script>
-
 </body>
 </html>
