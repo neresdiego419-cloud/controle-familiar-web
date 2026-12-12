@@ -1,0 +1,279 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle Familiar</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    font-family: Arial, sans-serif;
+    background: #f0f4f8;
+    margin: 0;
+    color: #243447;
+}
+
+header {
+    background: #123456;
+    color: white;
+    padding: 20px;
+    text-align: center;
+}
+
+main {
+    max-width: 600px;
+    margin: auto;
+    padding: 15px;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    border-radius: 15px;
+    margin-bottom: 15px;
+    box-shadow: 0 3px 10px #00000010;
+}
+
+input, select, button {
+    width: 100%;
+    padding: 13px;
+    margin: 7px 0;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 16px;
+}
+
+button {
+    background: #167c52;
+    color: white;
+    border: none;
+    font-weight: bold;
+}
+
+.verde { color: #167c52; }
+.vermelho { color: #d43b3b; }
+
+.item {
+    border-bottom: 1px solid #ddd;
+    padding: 12px 0;
+}
+
+.excluir { background: #d43b3b; }
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>Controle Familiar</h1>
+<p>Planejamento financeiro</p>
+</header>
+
+<main>
+
+<div class="card">
+<label>Mês de referência</label>
+<input type="month" id="mes">
+</div>
+
+<div class="card">
+<h2>Resumo financeiro</h2>
+
+<p>Receitas</p>
+<h2 class="verde" id="receitas">R$ 0,00</h2>
+
+<p>Despesas</p>
+<h2 class="vermelho" id="despesas">R$ 0,00</h2>
+
+<p>Saldo previsto</p>
+<h2 id="saldo">R$ 0,00</h2>
+
+<p>Contas pendentes</p>
+<h3 id="pendentes">R$ 0,00</h3>
+</div>
+
+<div class="card">
+<h2>Novo lançamento</h2>
+
+<input id="descricao" placeholder="Descrição">
+
+<input id="valor" type="number"
+min="0.01" step="0.01"
+placeholder="Valor em reais">
+
+<select id="tipo">
+<option value="receita">Receita</option>
+<option value="fixa">Despesa fixa</option>
+<option value="variavel">Despesa variável</option>
+</select>
+
+<select id="status">
+<option value="pendente">Pendente</option>
+<option value="pago">Pago / Recebido</option>
+</select>
+
+<button onclick="adicionar()">
+Adicionar lançamento
+</button>
+</div>
+
+<div class="card">
+<h2>Lançamentos do mês</h2>
+<div id="lista"></div>
+</div>
+
+</main>
+
+<script>
+
+let dados = JSON.parse(
+    localStorage.getItem("controleFamiliar") || "[]"
+);
+
+const campo = id => document.getElementById(id);
+
+let hoje = new Date();
+
+campo("mes").value =
+    hoje.getFullYear() + "-" +
+    String(hoje.getMonth() + 1).padStart(2, "0");
+
+campo("mes").addEventListener("change", atualizar);
+
+function moeda(valor) {
+    return valor.toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL"
+    });
+}
+
+function salvar() {
+    localStorage.setItem(
+        "controleFamiliar",
+        JSON.stringify(dados)
+    );
+    atualizar();
+}
+
+function adicionar() {
+
+    let descricao = campo("descricao").value.trim();
+    let valor = Number(campo("valor").value);
+    let tipo = campo("tipo").value;
+    let status = campo("status").value;
+    let mes = campo("mes").value;
+
+    if (!descricao || !Number.isFinite(valor)
+        || valor <= 0 || !mes) {
+        alert("Preencha os campos corretamente.");
+        return;
+    }
+
+    dados.push({
+        id: crypto.randomUUID(),
+        descricao,
+        valor,
+        tipo,
+        status,
+        mes
+    });
+
+    campo("descricao").value = "";
+    campo("valor").value = "";
+
+    salvar();
+}
+
+function excluir(id) {
+    if (confirm("Excluir este lançamento?")) {
+        dados = dados.filter(item => item.id !== id);
+        salvar();
+    }
+}
+
+function alterarStatus(id) {
+    let item = dados.find(item => item.id === id);
+
+    if (item) {
+        item.status = item.status === "pago"
+            ? "pendente" : "pago";
+        salvar();
+    }
+}
+
+function atualizar() {
+
+    let receitas = 0;
+    let despesas = 0;
+    let pendentes = 0;
+
+    let lista = campo("lista");
+    lista.replaceChildren();
+
+    let registros = dados.filter(
+        item => item.mes === campo("mes").value
+    );
+
+    registros.forEach(item => {
+
+        if (item.tipo === "receita") {
+            receitas += item.valor;
+        } else {
+            despesas += item.valor;
+
+            if (item.status === "pendente") {
+                pendentes += item.valor;
+            }
+        }
+
+        let div = document.createElement("div");
+        div.className = "item";
+
+        let nome = document.createElement("strong");
+        nome.textContent = item.descricao;
+
+        let valor = document.createElement("p");
+        valor.textContent = moeda(item.valor);
+
+        valor.className = item.tipo === "receita"
+            ? "verde" : "vermelho";
+
+        let status = document.createElement("p");
+        status.textContent = item.tipo + " - " + item.status;
+
+        let botao = document.createElement("button");
+
+        botao.textContent = item.status === "pago"
+            ? "Marcar pendente"
+            : "Marcar pago / recebido";
+
+        botao.onclick = () => alterarStatus(item.id);
+
+        let apagar = document.createElement("button");
+        apagar.className = "excluir";
+        apagar.textContent = "Excluir";
+        apagar.onclick = () => excluir(item.id);
+
+        div.append(nome, valor, status, botao, apagar);
+        lista.appendChild(div);
+    });
+
+    if (registros.length === 0) {
+        lista.textContent = "Nenhum lançamento neste mês.";
+    }
+
+    campo("receitas").textContent = moeda(receitas);
+    campo("despesas").textContent = moeda(despesas);
+    campo("saldo").textContent = moeda(receitas - despesas);
+    campo("pendentes").textContent = moeda(pendentes);
+}
+
+atualizar();
+
+</script>
+
+</body>
+</html>
