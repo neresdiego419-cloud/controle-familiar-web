@@ -422,7 +422,7 @@ linha.className='row';
 linha.append(
 botao('Alternar status',()=>status(x)),
 botao('Editar',()=>abrir(x)),
-botao(x.recorrencia_id&&x.categoria==='Fixa'?'Cancelar fixa':'Excluir',()=>excluir(x))
+botao('Excluir',()=>excluir(x))
 );
 
 item.append(linha);
@@ -535,16 +535,14 @@ ocupado=false;
 
 async function excluir(x){
 if(ocupado)return;
-const fixa=x.recorrencia_id&&x.categoria==='Fixa';
-if(!confirm(fixa?'Cancelar repetição? Os lançamentos já gerados serão mantidos.':'Excluir este lançamento?'))return;
+const grupo=Boolean(x.recorrencia_id);
+if(!confirm(grupo?'Excluir TODOS os meses vinculados, inclusive anteriores, futuros e pagos? Esta ação não pode ser desfeita.':'Excluir este lançamento?'))return;
 ocupado=true;
 try{
-if(fixa){
- await api('PATCH','lancamentos',{familia_id:'eq.'+familia,recorrencia_id:'eq.'+x.recorrencia_id},{recorrencia_ativa:false});
-}else await api('DELETE','lancamentos',{
-id:'eq.'+x.id,
-familia_id:'eq.'+familia
-});
+const filtro={familia_id:'eq.'+familia};
+if(grupo) filtro.recorrencia_id='eq.'+x.recorrencia_id;
+else filtro.id='eq.'+x.id;
+await api('DELETE','lancamentos',filtro);
 await carregar();
 if(familia)atualizar();
 }catch(e){
