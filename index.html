@@ -37,6 +37,15 @@ label{display:block;margin-top:8px}
 <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
 <button id="entrar">Entrar</button>
 </form>
+<button id="criarConta" type="button" onclick="cadastrarConta()">Criar conta</button>
+</section>
+<section id="novaFamilia" hidden>
+<h2>Crie sua família</h2>
+<form id="familiaForm">
+<input id="nomeFamilia" placeholder="Nome da família" required maxlength="100">
+<button id="criarFamilia">Criar família</button>
+</form>
+<button onclick="sair()">Sair</button>
 </section>
 <section id="painel" hidden>
 <div class="row" id="meses"></div>
@@ -73,12 +82,8 @@ label{display:block;margin-top:8px}
 <label>Valor por mês ou parcela</label>
 <input id="valor" inputmode="decimal" placeholder="120,50" required>
 <div id="parcelas">
-<label>Quantidade de meses / parcelas</label>
-<select id="quantidade">
-<option>1</option>
-<option>2</option>
-<option>3</option>
-</select>
+<label>Quantidade de parcelas (1 a 120)</label>
+<input id="quantidade" type="number" min="1" max="120" value="1">
 </div>
 <button id="salvar">Salvar</button>
 <button type="button" onclick="$('formulario').close()">Cancelar</button>
@@ -201,7 +206,15 @@ return texto?JSON.parse(texto):[];
 async function iniciar(){
 const g=geracao;
 const m=await api('GET','membros',{select:'familia_id'});
-if(m.length!==1)throw Error('Conta familiar não encontrada.');
+if(m.length===0){
+$('login').hidden=true;
+$('painel').hidden=true;
+$('novaFamilia').hidden=false;
+$('senha').value='';
+return;
+}
+if(m.length!==1)throw Error('Mais de uma família vinculada.');
+$('novaFamilia').hidden=true;
 familia=m[0].familia_id;
 await carregar();
 if(g!==geracao)return;
@@ -211,9 +224,42 @@ $('painel').hidden=false;
 atualizar();
 }
 
+// Cadastro de usuário no Supabase Auth. A família é criada após autenticação.
+async function cadastrarConta(){
+ if(!$('loginForm').reportValidity())return;
+ const email=$('email').value.trim(), password=$('senha').value;
+ if(password.length<6){alert('Use uma senha com pelo menos 6 caracteres.');return;}
+ $('criarConta').disabled=true; $('entrar').disabled=true;
+ try{
+ const r=await fetch(URL_BASE+'/auth/v1/signup',{
+ method:'POST',headers:{apikey:CHAVE,'Content-Type':'application/json'},
+ body:JSON.stringify({email,password})});
+ const s=await r.json();
+ if(!r.ok)throw Error(s.msg||s.message||'Não foi possível cadastrar.');
+ if(s.access_token){salvarSessao(s);await iniciar();}
+ else{alert('Confira seu e-mail para confirmar o cadastro. Depois, volte ao aplicativo e entre. Se já possui conta, use Entrar.');}
+ }catch(e){alert(e.message);}
+ finally{$('criarConta').disabled=false;$('entrar').disabled=false;}
+}
+
+// A função SQL cria somente uma família própria para o usuário autenticado.
+$('familiaForm').onsubmit=async e=>{
+ e.preventDefault();
+ const nome=$('nomeFamilia').value.trim();
+ if(!nome)return;
+ $('criarFamilia').disabled=true;
+ try{
+ await api('POST','rpc/criar_familia_propria',{}, {nome_familia:nome});
+ await iniciar();
+ }catch(e){
+ try{await iniciar();}catch(_){}
+ if(!$('novaFamilia').hidden)alert(e.message);
+ }finally{$('criarFamilia').disabled=false;}
+};
+
 $('loginForm').onsubmit=async e=>{
 e.preventDefault();
-$('entrar').disabled=true;
+$('entrar').disabled=true; $('criarConta').disabled=true;
 try{
 const s=await auth('password',{
 email:$('email').value.trim(),
@@ -225,12 +271,12 @@ await iniciar();
 sair();
 alert(e.message);
 }finally{
-$('entrar').disabled=false;
+$('entrar').disabled=false; $('criarConta').disabled=false;
 }
 };
 
 async function restaurar(){
-$('entrar').disabled=true;
+$('entrar').disabled=true; $('criarConta').disabled=true;
 try{
 const s=JSON.parse(localStorage.getItem(SESSAO)||'null');
 if(!s||!s.access_token||!s.refresh_token)return;
@@ -241,7 +287,7 @@ await iniciar();
 $('conexao').textContent='Não foi possível restaurar a sessão.';
 if(token)alert('Confira a internet ou entre novamente.');
 }finally{
-$('entrar').disabled=false;
+$('entrar').disabled=false; $('criarConta').disabled=false;
 }
 }
 
@@ -253,6 +299,8 @@ familia=null;
 registros=[];
 try{localStorage.removeItem(SESSAO);}catch(e){}
 $('painel').hidden=true;
+$('novaFamilia').hidden=true;
+$('nomeFamilia').value='';
 $('login').hidden=false;
 $('lista').replaceChildren();
 $('senha').value='';
@@ -264,6 +312,7 @@ async function carregar(){
 const g=geracao;
 const novoBase=mesData(new Date());
 let linhas=[];
+await api('POST','rpc/gerar_recorrencias',{},{});
 
 while(true){
 const pagina=await api('GET','lancamentos',{
@@ -353,7 +402,7 @@ const estado=x.tipo==='receita'?
 (x.pago?'Recebido':'A receber'):
 (x.pago?'Pago':'Pendente');
 
-texto.textContent=x.descricao+' | '+moeda(centavos(x.valor))+'\n'+
+texto.textContent=x.descricao+(x.total_parcelas?' ('+x.parcela_atual+'/'+x.total_parcelas+')':'')+' | '+moeda(centavos(x.valor))+'\n'+
 (x.tipo==='receita'?'Receita':'Despesa')+' - '+(x.categoria||'Outros')+' - '+estado;
 
 item.append(texto);
@@ -364,7 +413,7 @@ linha.className='row';
 linha.append(
 botao('Alternar status',()=>status(x)),
 botao('Editar',()=>abrir(x)),
-botao('Excluir',()=>excluir(x))
+botao(x.recorrencia_id&&x.categoria==='Fixa'?'Cancelar fixa':'Excluir',()=>excluir(x))
 );
 
 item.append(linha);
@@ -383,10 +432,17 @@ $('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';
 $('categoria').value=x?(x.categoria||'Outros'):'Variável';
 $('valor').value=x?String(x.valor).replace('.',','):'';
 $('quantidade').value='1';
-$('parcelas').hidden=!!x;
+$('categoria').disabled=!!(x&&x.recorrencia_id);
+$('tipo').disabled=!!(x&&x.recorrencia_id);
+mostrarParcelas();
 $('formulario').showModal();
 }
 
+function mostrarParcelas(){
+ const visivel=!editando&&$('categoria').value==='Parcelada';
+ $('parcelas').hidden=!visivel; $('quantidade').disabled=!visivel;
+}
+$('categoria').onchange=mostrarParcelas;
 $('cadastro').onsubmit=async e=>{
 e.preventDefault();
 if(ocupado){
@@ -420,23 +476,18 @@ id:'eq.'+editando.id,
 familia_id:'eq.'+familia
 },dados);
 }else{
-const n=Number($('quantidade').value);
-
-if(avancar(mesAtual,n-1)>avancar(base,2)){
-alert('Escolha menos meses.');
-return;
-}
-
+const fixa=dados.categoria==='Fixa';
+const parcelada=dados.categoria==='Parcelada';
+const n=parcelada?Number($('quantidade').value):1;
+if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');
+const grupo=fixa||parcelada?crypto.randomUUID():null;
 const novos=[];
-
 for(let i=0;i<n;i++){
-novos.push({
-...dados,
-descricao:nome+(n>1&&dados.categoria==='Parcelada'?' ('+(i+1)+'/'+n+')':''),
-familia_id:familia,
-vencimento:avancar(mesAtual,i)+'-01',
-pago:false
-});
+ novos.push({...dados,
+ familia_id:familia,
+ vencimento:avancar(mesAtual,i)+'-01',pago:false,
+ recorrencia_id:grupo,recorrencia_ativa:fixa,
+ parcela_atual:parcelada?i+1:null,total_parcelas:parcelada?n:null});
 }
 
 await api('POST','lancamentos',{},novos);
@@ -473,10 +524,13 @@ ocupado=false;
 
 async function excluir(x){
 if(ocupado)return;
-if(!confirm('Excluir este lançamento?'))return;
+const fixa=x.recorrencia_id&&x.categoria==='Fixa';
+if(!confirm(fixa?'Cancelar repetição? Os lançamentos já gerados serão mantidos.':'Excluir este lançamento?'))return;
 ocupado=true;
 try{
-await api('DELETE','lancamentos',{
+if(fixa){
+ await api('PATCH','lancamentos',{familia_id:'eq.'+familia,recorrencia_id:'eq.'+x.recorrencia_id},{recorrencia_ativa:false});
+}else await api('DELETE','lancamentos',{
 id:'eq.'+x.id,
 familia_id:'eq.'+familia
 });
