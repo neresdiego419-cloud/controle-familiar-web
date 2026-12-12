@@ -310,9 +310,9 @@ if($('janelaGraficos').open)$('janelaGraficos').close();
 
 async function carregar(){
 const g=geracao;
-const novoBase=mesData(new Date());
+const novoBase=base;
 let linhas=[];
-await api('POST','rpc/gerar_recorrencias',{},{});
+await api('POST','rpc/gerar_recorrencias_ate',{}, {ate:avancar(novoBase,2)+'-01'});
 
 while(true){
 const pagina=await api('GET','lancamentos',{
@@ -335,6 +335,13 @@ registros=linhas;
 $('conexao').textContent='Sincronizado às '+new Date().toLocaleTimeString('pt-BR');
 }
 
+async function navegar(delta){
+if(ocupado)return;
+const anterior=base, selecionado=mesAtual;
+base=avancar(base,delta); mesAtual=avancar(mesAtual,delta);
+ocupado=true;
+try{await carregar();atualizar();}catch(e){base=anterior;mesAtual=selecionado;alert(e.message);}finally{ocupado=false;}
+}
 async function sincronizar(){
 if(ocupado||!familia||$('painel').hidden)return;
 ocupado=true;
@@ -374,6 +381,7 @@ return b;
 
 function atualizar(){
 $('meses').replaceChildren();
+$('meses').append(botao('‹',()=>navegar(-1)));
 
 for(let i=0;i<3;i++){
 const m=avancar(base,i);
@@ -384,6 +392,7 @@ atualizar();
 }));
 }
 
+$('meses').append(botao('›',()=>navegar(1)));
 const [r,d,p]=totais(mesAtual);
 $('resumo').textContent=
 'Receitas: '+moeda(r)+'\n'+
@@ -432,7 +441,7 @@ $('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';
 $('categoria').value=x?(x.categoria||'Outros'):'Variável';
 $('valor').value=x?String(x.valor).replace('.',','):'';
 $('quantidade').value='1';
-$('categoria').disabled=!!(x&&x.recorrencia_id);
+$('categoria').disabled=!!x;
 $('tipo').disabled=!!(x&&x.recorrencia_id);
 mostrarParcelas();
 $('formulario').showModal();
@@ -471,10 +480,14 @@ $('salvar').disabled=true;
 
 try{
 if(editando){
-await api('PATCH','lancamentos',{
-id:'eq.'+editando.id,
-familia_id:'eq.'+familia
-},dados);
+if(editando.recorrencia_id){
+ await api('PATCH','lancamentos',{recorrencia_id:'eq.'+editando.recorrencia_id,familia_id:'eq.'+familia},{descricao:dados.descricao,valor:dados.valor});
+}else{
+ if(dados.categoria==='Fixa'&&confirm('Ativar repetição mensal a partir deste lançamento? Confira se não existem cópias antigas nos próximos meses.')){
+ dados.recorrencia_id=crypto.randomUUID();dados.recorrencia_ativa=true;
+ }
+ await api('PATCH','lancamentos',{id:'eq.'+editando.id,familia_id:'eq.'+familia},dados);
+}
 }else{
 const fixa=dados.categoria==='Fixa';
 const parcelada=dados.categoria==='Parcelada';
