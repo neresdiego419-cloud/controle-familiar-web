@@ -440,15 +440,15 @@ $('descricao').value=x?x.descricao:'';
 $('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';
 $('categoria').value=x?(x.categoria||'Outros'):'Variável';
 $('valor').value=x?String(x.valor).replace('.',','):'';
-$('quantidade').value='1';
-$('categoria').disabled=!!x;
+$('quantidade').value=x&&x.total_parcelas?String(x.total_parcelas):'1';
+$('categoria').disabled=false;
 $('tipo').disabled=!!(x&&x.recorrencia_id);
 mostrarParcelas();
 $('formulario').showModal();
 }
 
 function mostrarParcelas(){
- const visivel=!editando&&$('categoria').value==='Parcelada';
+ const visivel=$('categoria').value==='Parcelada';
  $('parcelas').hidden=!visivel; $('quantidade').disabled=!visivel;
 }
 $('categoria').onchange=mostrarParcelas;
@@ -480,14 +480,12 @@ $('salvar').disabled=true;
 
 try{
 if(editando){
-if(editando.recorrencia_id){
- await api('PATCH','lancamentos',{recorrencia_id:'eq.'+editando.recorrencia_id,familia_id:'eq.'+familia},{descricao:dados.descricao,valor:dados.valor});
-}else{
- if(dados.categoria==='Fixa'&&confirm('Ativar repetição mensal a partir deste lançamento? Confira se não existem cópias antigas nos próximos meses.')){
- dados.recorrencia_id=crypto.randomUUID();dados.recorrencia_ativa=true;
- }
- await api('PATCH','lancamentos',{id:'eq.'+editando.id,familia_id:'eq.'+familia},dados);
+const n=dados.categoria==='Parcelada'?Number($('quantidade').value):1;
+if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');
+if(dados.categoria!==editando.categoria||(dados.categoria==='Parcelada'&&n!==editando.total_parcelas)){
+if(!confirm('Alterar a categoria ou parcelas a partir deste mês? Repetições futuras pendentes do grupo antigo serão substituídas.'))return;
 }
+await api('POST','rpc/editar_categoria_lancamento',{}, {p_id:editando.id,p_descricao:dados.descricao,p_tipo:dados.tipo,p_categoria:dados.categoria,p_valor:dados.valor,p_quantidade:n});
 }else{
 const fixa=dados.categoria==='Fixa';
 const parcelada=dados.categoria==='Parcelada';
