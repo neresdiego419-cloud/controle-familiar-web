@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#121a29">
 <title>Controle Familiar</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#121a29;color:white;font:16px Arial,sans-serif}
@@ -17,7 +18,6 @@ button:disabled{opacity:.5}
 input,select{background:white;color:#222}
 .row{display:flex;gap:5px}
 .row button{flex:1;min-width:0;font-size:14px}
-#resumo{white-space:pre-line;line-height:1.7;padding:12px 0}
 .item{padding:8px 0;border-bottom:1px solid #344052}
 .item p{white-space:pre-line;line-height:1.5}
 dialog{background:#202b3b;color:white;border:1px solid #45536a;width:95%;max-width:550px;max-height:85vh;overflow:auto}
@@ -26,11 +26,85 @@ label{display:block;margin-top:8px}
 .barra{height:18px;margin:6px 0 12px}
 [hidden]{display:none!important}
 #conexao{font-size:12px;color:#aabbd0}
+
+/* NOVO VISUAL DO RESUMO MENSAL */
+
+#resumo{
+padding:15px 0;
+}
+
+.resumo-titulo{
+text-align:center;
+color:#aabbd0;
+font-size:14px;
+font-weight:bold;
+margin-bottom:12px;
+}
+
+.resumo-grid{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+}
+
+.quadro{
+padding:16px 12px;
+border-radius:12px;
+min-width:0;
+}
+
+.quadro span{
+display:block;
+font-size:14px;
+margin-bottom:10px;
+}
+
+.quadro strong{
+display:block;
+font-size:clamp(16px,4.5vw,24px);
+overflow-wrap:anywhere;
+}
+
+.receitas{
+background:#203b32;
+color:#65dc99;
+}
+
+.despesas{
+background:#40272e;
+color:#ff8585;
+}
+
+.pagos{
+background:#203650;
+color:#85baff;
+}
+
+.pendentes{
+background:#403725;
+color:#ffd078;
+}
+
+.saldo{
+grid-column:1/-1;
+background:#253348;
+text-align:center;
+padding:20px;
+color:#b9cce5;
+}
+
+.saldo strong{
+font-size:30px;
+}
+
 </style>
 </head>
+
 <body>
 <main>
+
 <h2>CONTROLE FAMILIAR</h2>
+
 <section id="login">
 <form id="loginForm">
 <input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
@@ -39,6 +113,7 @@ label{display:block;margin-top:8px}
 </form>
 <button id="criarConta" type="button" onclick="cadastrarConta()">Criar conta</button>
 </section>
+
 <section id="novaFamilia" hidden>
 <h2>Crie sua família</h2>
 <form id="familiaForm">
@@ -47,30 +122,42 @@ label{display:block;margin-top:8px}
 </form>
 <button onclick="sair()">Sair</button>
 </section>
+
 <section id="painel" hidden>
+
 <div class="row" id="meses"></div>
+
 <div class="row">
 <button onclick="sincronizar()">Sincronizar</button>
 <button onclick="sair()">Sair</button>
 </div>
+
 <div id="conexao"></div>
 <div id="resumo"></div>
+
 <button onclick="abrir()">+ Novo lançamento</button>
 <button onclick="graficos()">Planejamento e gráficos</button>
+
 <div id="lista"></div>
+
 </section>
 </main>
 
 <dialog id="formulario">
+
 <h2 id="titulo"></h2>
+
 <form id="cadastro">
+
 <label>Descrição</label>
 <input id="descricao" required>
+
 <label>Tipo</label>
 <select id="tipo">
 <option>Despesa</option>
 <option>Receita</option>
 </select>
+
 <label>Categoria</label>
 <select id="categoria">
 <option>Fixa</option>
@@ -79,14 +166,18 @@ label{display:block;margin-top:8px}
 <option>Salário</option>
 <option>Outros</option>
 </select>
+
 <label>Valor por mês ou parcela</label>
 <input id="valor" inputmode="decimal" placeholder="120,50" required>
+
 <div id="parcelas">
 <label>Quantidade de parcelas (1 a 120)</label>
 <input id="quantidade" type="number" min="1" max="120" value="1">
 </div>
+
 <button id="salvar">Salvar</button>
 <button type="button" onclick="$('formulario').close()">Cancelar</button>
+
 </form>
 </dialog>
 
@@ -97,8 +188,10 @@ label{display:block;margin-top:8px}
 </dialog>
 
 <script>
+
 const URL_BASE='https://uizbahfepzslcbbolftg.supabase.co';
 const CHAVE='sb_publishable_cnSoZSfTQDVtKKzI7tBVRQ_NeyV4nRF';
+
 const $=id=>document.getElementById(id);
 const SESSAO='controle_familiar_sessao';
 
@@ -108,7 +201,11 @@ let ocupado=false;
 let renovando=null;
 let geracao=0;
 
-const nomes=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const nomes=[
+'Janeiro','Fevereiro','Março','Abril',
+'Maio','Junho','Julho','Agosto',
+'Setembro','Outubro','Novembro','Dezembro'
+];
 
 function mesData(d){
 return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
@@ -123,16 +220,22 @@ return mesData(new Date(a,b-1+n,1));
 }
 
 function moeda(v){
-return (v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+return (v/100).toLocaleString('pt-BR',{
+style:'currency',
+currency:'BRL'
+});
 }
 
 function centavos(v){
 return Math.round(Number(v)*100);
 }
 
+/* SALVAR SESSÃO */
+
 function salvarSessao(s){
 token=s.access_token;
 refresh=s.refresh_token;
+
 try{
 localStorage.setItem(SESSAO,JSON.stringify({
 access_token:token,
@@ -141,40 +244,69 @@ refresh_token:refresh
 }catch(e){}
 }
 
+/* AUTENTICAÇÃO */
+
 async function auth(tipo,dados){
+
 const r=await fetch(URL_BASE+'/auth/v1/token?grant_type='+tipo,{
 method:'POST',
-headers:{apikey:CHAVE,'Content-Type':'application/json'},
+headers:{
+apikey:CHAVE,
+'Content-Type':'application/json'
+},
 body:JSON.stringify(dados)
 });
+
 if(!r.ok){
 const erro=Error('Não foi possível autenticar.');
 erro.status=r.status;
 throw erro;
 }
+
 return r.json();
 }
 
 async function renovar(){
+
 if(!renovando){
+
 const g=geracao;
+
 renovando=(async()=>{
+
 try{
-const s=await auth('refresh_token',{refresh_token:refresh});
+
+const s=await auth('refresh_token',{
+refresh_token:refresh
+});
+
 if(g!==geracao)throw Error('Sessão encerrada.');
+
 salvarSessao(s);
+
 }catch(e){
+
 if(g===geracao&&(e.status===400||e.status===401||e.status===403))sair();
+
 throw e;
+
 }
+
 })().finally(()=>{renovando=null;});
+
 }
+
 return renovando;
 }
 
+/* COMUNICAÇÃO COM SUPABASE */
+
 async function api(metodo,tabela,params={},dados){
+
 const g=geracao;
+
 const endereco=URL_BASE+'/rest/v1/'+tabela+'?'+new URLSearchParams(params);
+
 const enviar=()=>fetch(endereco,{
 method:metodo,
 headers:{
@@ -187,134 +319,268 @@ body:dados===undefined?undefined:JSON.stringify(dados)
 });
 
 const anterior=token;
+
 let r=await enviar();
 
 if(g!==geracao)throw Error('Sessão encerrada.');
 
 if(r.status===401&&refresh){
+
 if(token===anterior)await renovar();
+
 if(g!==geracao)throw Error('Sessão encerrada.');
+
 r=await enviar();
+
 }
 
 if(g!==geracao)throw Error('Sessão encerrada.');
+
 if(!r.ok)throw Error('Erro no banco: '+r.status);
+
 const texto=await r.text();
+
 return texto?JSON.parse(texto):[];
+
 }
+
+/* INICIAR APLICATIVO */
 
 async function iniciar(){
+
 const g=geracao;
-const m=await api('GET','membros',{select:'familia_id'});
+
+const m=await api('GET','membros',{
+select:'familia_id'
+});
+
 if(m.length===0){
+
 $('login').hidden=true;
 $('painel').hidden=true;
 $('novaFamilia').hidden=false;
 $('senha').value='';
+
 return;
+
 }
+
 if(m.length!==1)throw Error('Mais de uma família vinculada.');
+
 $('novaFamilia').hidden=true;
+
 familia=m[0].familia_id;
+
 await carregar();
+
 if(g!==geracao)return;
+
 $('senha').value='';
 $('login').hidden=true;
 $('painel').hidden=false;
+
 atualizar();
+
 }
 
-// Cadastro de usuário no Supabase Auth. A família é criada após autenticação.
+/* CADASTRAR NOVOS USUÁRIOS */
+
 async function cadastrarConta(){
- if(!$('loginForm').reportValidity())return;
- const email=$('email').value.trim(), password=$('senha').value;
- if(password.length<6){alert('Use uma senha com pelo menos 6 caracteres.');return;}
- $('criarConta').disabled=true; $('entrar').disabled=true;
- try{
- const r=await fetch(URL_BASE+'/auth/v1/signup',{
- method:'POST',headers:{apikey:CHAVE,'Content-Type':'application/json'},
- body:JSON.stringify({email,password})});
- const s=await r.json();
- if(!r.ok)throw Error(s.msg||s.message||'Não foi possível cadastrar.');
- if(s.access_token){salvarSessao(s);await iniciar();}
- else{alert('Confira seu e-mail para confirmar o cadastro. Depois, volte ao aplicativo e entre. Se já possui conta, use Entrar.');}
- }catch(e){alert(e.message);}
- finally{$('criarConta').disabled=false;$('entrar').disabled=false;}
+
+if(!$('loginForm').reportValidity())return;
+
+const email=$('email').value.trim();
+const password=$('senha').value;
+
+if(password.length<6){
+alert('Use uma senha com pelo menos 6 caracteres.');
+return;
 }
 
-// A função SQL cria somente uma família própria para o usuário autenticado.
+$('criarConta').disabled=true;
+$('entrar').disabled=true;
+
+try{
+
+const r=await fetch(URL_BASE+'/auth/v1/signup',{
+method:'POST',
+headers:{
+apikey:CHAVE,
+'Content-Type':'application/json'
+},
+body:JSON.stringify({email,password})
+});
+
+const s=await r.json();
+
+if(!r.ok)throw Error(s.msg||s.message||'Não foi possível cadastrar.');
+
+if(s.access_token){
+
+salvarSessao(s);
+await iniciar();
+
+}else{
+
+alert('Confira seu e-mail para confirmar o cadastro. Depois, volte ao aplicativo e entre. Se já possui conta, use Entrar.');
+
+}
+
+}catch(e){
+
+alert(e.message);
+
+}finally{
+
+$('criarConta').disabled=false;
+$('entrar').disabled=false;
+
+}
+
+}
+
+/* CRIAR FAMÍLIA */
+
 $('familiaForm').onsubmit=async e=>{
- e.preventDefault();
- const nome=$('nomeFamilia').value.trim();
- if(!nome)return;
- $('criarFamilia').disabled=true;
- try{
- await api('POST','rpc/criar_familia_propria',{}, {nome_familia:nome});
- await iniciar();
- }catch(e){
- try{await iniciar();}catch(_){}
- if(!$('novaFamilia').hidden)alert(e.message);
- }finally{$('criarFamilia').disabled=false;}
+
+e.preventDefault();
+
+const nome=$('nomeFamilia').value.trim();
+
+if(!nome)return;
+
+$('criarFamilia').disabled=true;
+
+try{
+
+await api('POST','rpc/criar_familia_propria',{},{
+nome_familia:nome
+});
+
+await iniciar();
+
+}catch(e){
+
+try{await iniciar();}catch(_){}
+
+if(!$('novaFamilia').hidden)alert(e.message);
+
+}finally{
+
+$('criarFamilia').disabled=false;
+
+}
+
 };
 
+/* LOGIN */
+
 $('loginForm').onsubmit=async e=>{
+
 e.preventDefault();
-$('entrar').disabled=true; $('criarConta').disabled=true;
+
+$('entrar').disabled=true;
+$('criarConta').disabled=true;
+
 try{
+
 const s=await auth('password',{
 email:$('email').value.trim(),
 password:$('senha').value
 });
+
 salvarSessao(s);
+
 await iniciar();
+
 }catch(e){
+
 sair();
 alert(e.message);
+
 }finally{
-$('entrar').disabled=false; $('criarConta').disabled=false;
+
+$('entrar').disabled=false;
+$('criarConta').disabled=false;
+
 }
+
 };
 
+/* RESTAURAR LOGIN SALVO */
+
 async function restaurar(){
-$('entrar').disabled=true; $('criarConta').disabled=true;
+
+$('entrar').disabled=true;
+$('criarConta').disabled=true;
+
 try{
+
 const s=JSON.parse(localStorage.getItem(SESSAO)||'null');
+
 if(!s||!s.access_token||!s.refresh_token)return;
+
 token=s.access_token;
 refresh=s.refresh_token;
+
 await iniciar();
+
 }catch(e){
+
 $('conexao').textContent='Não foi possível restaurar a sessão.';
+
 if(token)alert('Confira a internet ou entre novamente.');
+
 }finally{
-$('entrar').disabled=false; $('criarConta').disabled=false;
-}
+
+$('entrar').disabled=false;
+$('criarConta').disabled=false;
+
 }
 
+}
+
+/* SAIR DA CONTA */
+
 function sair(){
+
 geracao++;
+
 token=null;
 refresh=null;
 familia=null;
 registros=[];
+
 try{localStorage.removeItem(SESSAO);}catch(e){}
+
 $('painel').hidden=true;
 $('novaFamilia').hidden=true;
 $('nomeFamilia').value='';
 $('login').hidden=false;
 $('lista').replaceChildren();
 $('senha').value='';
+
 if($('formulario').open)$('formulario').close();
+
 if($('janelaGraficos').open)$('janelaGraficos').close();
+
 }
 
+/* CARREGAR LANÇAMENTOS */
+
 async function carregar(){
+
 const g=geracao;
 const novoBase=base;
+
 let linhas=[];
-await api('POST','rpc/gerar_recorrencias_ate',{}, {ate:avancar(novoBase,2)+'-01'});
+
+await api('POST','rpc/gerar_recorrencias_ate',{},{
+ate:avancar(novoBase,2)+'-01'
+});
 
 while(true){
+
 const pagina=await api('GET','lancamentos',{
 select:'*',
 familia_id:'eq.'+familia,
@@ -324,99 +590,244 @@ order:'id.asc',
 limit:100,
 offset:linhas.length
 });
+
 linhas.push(...pagina);
+
 if(pagina.length<100)break;
+
 }
 
 if(g!==geracao)return;
+
 base=novoBase;
+
 if(mesAtual<base||mesAtual>avancar(base,2))mesAtual=base;
+
 registros=linhas;
+
 $('conexao').textContent='Sincronizado às '+new Date().toLocaleTimeString('pt-BR');
+
 }
+
+/* NAVEGAR ENTRE OS MESES */
 
 async function navegar(delta){
+
 if(ocupado)return;
-const anterior=base, selecionado=mesAtual;
-base=avancar(base,delta); mesAtual=avancar(mesAtual,delta);
+
+const anterior=base;
+const selecionado=mesAtual;
+
+base=avancar(base,delta);
+mesAtual=avancar(mesAtual,delta);
+
 ocupado=true;
-try{await carregar();atualizar();}catch(e){base=anterior;mesAtual=selecionado;alert(e.message);}finally{ocupado=false;}
-}
-async function sincronizar(){
-if(ocupado||!familia||$('painel').hidden)return;
-ocupado=true;
+
 try{
+
 await carregar();
-if(familia)atualizar();
+atualizar();
+
 }catch(e){
-$('conexao').textContent='Falha na conexão. Tentando novamente.';
+
+base=anterior;
+mesAtual=selecionado;
+
+alert(e.message);
+
 }finally{
+
 ocupado=false;
+
 }
+
 }
+
+/* SINCRONIZAÇÃO */
+
+async function sincronizar(){
+
+if(ocupado||!familia||$('painel').hidden)return;
+
+ocupado=true;
+
+try{
+
+await carregar();
+
+if(familia)atualizar();
+
+}catch(e){
+
+$('conexao').textContent='Falha na conexão. Tentando novamente.';
+
+}finally{
+
+ocupado=false;
+
+}
+
+}
+
+/* SEPARAR OS LANÇAMENTOS POR MÊS */
 
 function dados(m){
-return registros.filter(x=>x.vencimento.slice(0,7)===m);
+
+return registros.filter(x=>
+x.vencimento.slice(0,7)===m
+);
+
 }
+
+/* CALCULAR SOMENTE O MÊS INFORMADO */
 
 function totais(m){
-let r=0,d=0,p=0;
+
+let r=0;
+let d=0;
+let p=0;
+
 dados(m).forEach(x=>{
+
 const v=centavos(x.valor);
-if(x.tipo==='receita')r+=v;
-else{
+
+if(x.tipo==='receita'){
+
+r+=v;
+
+}else{
+
 d+=v;
+
 if(!x.pago)p+=v;
+
 }
+
 });
+
 return [r,d,p];
+
 }
+
+/* CRIAR BOTÕES */
 
 function botao(t,f){
+
 const b=document.createElement('button');
+
 b.textContent=t;
 b.onclick=f;
+
 return b;
+
 }
 
+/* ATUALIZAR TELA PRINCIPAL */
+
 function atualizar(){
+
 $('meses').replaceChildren();
+
 $('meses').append(botao('‹',()=>navegar(-1)));
 
 for(let i=0;i<3;i++){
+
 const m=avancar(base,i);
+
 const nome=nomes[Number(m.slice(5))-1].slice(0,3)+'/'+m.slice(0,4);
-$('meses').append(botao((m===mesAtual?'> ':'')+nome,()=>{
+
+const b=botao((m===mesAtual?'> ':'')+nome,()=>{
+
 mesAtual=m;
+
 atualizar();
-}));
+
+});
+
+$('meses').append(b);
+
 }
 
 $('meses').append(botao('›',()=>navegar(1)));
+
+/* NOVO RESUMO FINANCEIRO INDIVIDUAL */
+
 const [r,d,p]=totais(mesAtual);
-$('resumo').textContent=
-'Receitas: '+moeda(r)+'\n'+
-'Despesas: '+moeda(d)+'\n'+
-'Saldo previsto: '+moeda(r-d)+'\n'+
-'A pagar: '+moeda(p);
+
+const pago=d-p;
+const saldo=r-d;
+
+const nomeMes=
+nomes[Number(mesAtual.slice(5))-1]
++'/'+mesAtual.slice(0,4);
+
+$('resumo').innerHTML=`
+
+<div class="resumo-titulo">
+RESUMO DE ${nomeMes.toUpperCase()}
+</div>
+
+<div class="resumo-grid">
+
+<div class="quadro receitas">
+<span>↗ Receitas</span>
+<strong>${moeda(r)}</strong>
+</div>
+
+<div class="quadro despesas">
+<span>↘ Despesas</span>
+<strong>${moeda(d)}</strong>
+</div>
+
+<div class="quadro pagos">
+<span>✓ Total pago</span>
+<strong>${moeda(pago)}</strong>
+</div>
+
+<div class="quadro pendentes">
+<span>◷ A pagar</span>
+<strong>${moeda(p)}</strong>
+</div>
+
+<div class="quadro saldo">
+<span>SALDO PREVISTO DO MÊS</span>
+<strong style="color:${saldo>=0?'#65dc99':'#ff8585'}">
+${moeda(saldo)}
+</strong>
+</div>
+
+</div>
+
+`;
+
+/* LISTA DE LANÇAMENTOS DO MÊS */
 
 $('lista').replaceChildren();
 
 dados(mesAtual).forEach(x=>{
+
 const item=document.createElement('div');
+
 item.className='item';
 
 const texto=document.createElement('p');
+
 const estado=x.tipo==='receita'?
 (x.pago?'Recebido':'A receber'):
 (x.pago?'Pago':'Pendente');
 
-texto.textContent=x.descricao+(x.total_parcelas?' ('+x.parcela_atual+'/'+x.total_parcelas+')':'')+' | '+moeda(centavos(x.valor))+'\n'+
-(x.tipo==='receita'?'Receita':'Despesa')+' - '+(x.categoria||'Outros')+' - '+estado;
+texto.textContent=
+x.descricao+
+(x.total_parcelas?' ('+x.parcela_atual+'/'+x.total_parcelas+')':'')+
+' | '+moeda(centavos(x.valor))+'\n'+
+(x.tipo==='receita'?'Receita':'Despesa')+
+' - '+(x.categoria||'Outros')+
+' - '+estado;
 
 item.append(texto);
 
 const linha=document.createElement('div');
+
 linha.className='row';
 
 linha.append(
@@ -426,46 +837,85 @@ botao('Excluir',()=>excluir(x))
 );
 
 item.append(linha);
+
 $('lista').append(item);
+
 });
 
-if(!dados(mesAtual).length)
+if(!dados(mesAtual).length){
+
 $('lista').textContent='Nenhum lançamento neste mês.';
+
 }
 
+}
+
+/* ABRIR FORMULÁRIO */
+
 function abrir(x=null){
+
 editando=x;
+
 $('titulo').textContent=x?'Editar lançamento':'Novo lançamento';
+
 $('descricao').value=x?x.descricao:'';
+
 $('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';
+
 $('categoria').value=x?(x.categoria||'Outros'):'Variável';
+
 $('valor').value=x?String(x.valor).replace('.',','):'';
+
 $('quantidade').value=x&&x.total_parcelas?String(x.total_parcelas):'1';
+
 $('categoria').disabled=false;
+
 $('tipo').disabled=!!(x&&x.recorrencia_id);
+
 mostrarParcelas();
+
 $('formulario').showModal();
+
 }
 
 function mostrarParcelas(){
- const visivel=$('categoria').value==='Parcelada';
- $('parcelas').hidden=!visivel; $('quantidade').disabled=!visivel;
+
+const visivel=$('categoria').value==='Parcelada';
+
+$('parcelas').hidden=!visivel;
+
+$('quantidade').disabled=!visivel;
+
 }
+
 $('categoria').onchange=mostrarParcelas;
+
+/* SALVAR OU EDITAR LANÇAMENTOS */
+
 $('cadastro').onsubmit=async e=>{
+
 e.preventDefault();
+
 if(ocupado){
+
 alert('Aguarde a sincronização e tente novamente.');
+
 return;
+
 }
 
 const texto=$('valor').value.trim().replace(',','.');
+
 const v=Number(texto);
+
 const nome=$('descricao').value.trim();
 
 if(!nome||!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){
+
 alert('Informe uma descrição e um valor válido.');
+
 return;
+
 }
 
 const dados={
@@ -476,118 +926,244 @@ valor:v.toFixed(2)
 };
 
 ocupado=true;
+
 $('salvar').disabled=true;
 
 try{
+
 if(editando){
-const n=dados.categoria==='Parcelada'?Number($('quantidade').value):1;
-if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');
-if(dados.categoria!==editando.categoria||(dados.categoria==='Parcelada'&&n!==editando.total_parcelas)){
-if(!confirm('Alterar a categoria ou parcelas a partir deste mês? Repetições futuras pendentes do grupo antigo serão substituídas.'))return;
+
+const n=dados.categoria==='Parcelada'?
+Number($('quantidade').value):1;
+
+if(!Number.isInteger(n)||n<1||n>120){
+
+throw Error('Informe de 1 a 120 parcelas.');
+
 }
-await api('POST','rpc/editar_categoria_lancamento',{}, {p_id:editando.id,p_descricao:dados.descricao,p_tipo:dados.tipo,p_categoria:dados.categoria,p_valor:dados.valor,p_quantidade:n});
+
+if(dados.categoria!==editando.categoria||
+(dados.categoria==='Parcelada'&&n!==editando.total_parcelas)){
+
+if(!confirm('Alterar a categoria ou parcelas a partir deste mês? Repetições futuras pendentes do grupo antigo serão substituídas.'))return;
+
+}
+
+await api('POST','rpc/editar_categoria_lancamento',{},{
+p_id:editando.id,
+p_descricao:dados.descricao,
+p_tipo:dados.tipo,
+p_categoria:dados.categoria,
+p_valor:dados.valor,
+p_quantidade:n
+});
+
 }else{
+
 const fixa=dados.categoria==='Fixa';
+
 const parcelada=dados.categoria==='Parcelada';
+
 const n=parcelada?Number($('quantidade').value):1;
-if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');
+
+if(!Number.isInteger(n)||n<1||n>120){
+
+throw Error('Informe de 1 a 120 parcelas.');
+
+}
+
 const grupo=fixa||parcelada?crypto.randomUUID():null;
+
 const novos=[];
+
 for(let i=0;i<n;i++){
- novos.push({...dados,
- familia_id:familia,
- vencimento:avancar(mesAtual,i)+'-01',pago:false,
- recorrencia_id:grupo,recorrencia_ativa:fixa,
- parcela_atual:parcelada?i+1:null,total_parcelas:parcelada?n:null});
+
+novos.push({
+...dados,
+familia_id:familia,
+vencimento:avancar(mesAtual,i)+'-01',
+pago:false,
+recorrencia_id:grupo,
+recorrencia_ativa:fixa,
+parcela_atual:parcelada?i+1:null,
+total_parcelas:parcelada?n:null
+});
+
 }
 
 await api('POST','lancamentos',{},novos);
+
 }
 
 $('formulario').close();
+
 await carregar();
+
 if(familia)atualizar();
 
 }catch(e){
+
 alert(e.message);
+
 }finally{
+
 ocupado=false;
+
 $('salvar').disabled=false;
+
 }
+
 };
 
+/* ALTERAR STATUS PAGO OU PENDENTE */
+
 async function status(x){
+
 if(ocupado)return;
+
 ocupado=true;
+
 try{
+
 await api('PATCH','lancamentos',{
 id:'eq.'+x.id,
 familia_id:'eq.'+familia
-},{pago:!x.pago});
+},{
+pago:!x.pago
+});
+
 await carregar();
+
 if(familia)atualizar();
+
 }catch(e){
+
 alert(e.message);
+
 }finally{
+
 ocupado=false;
+
 }
+
 }
+
+/* EXCLUIR LANÇAMENTOS */
 
 async function excluir(x){
+
 if(ocupado)return;
+
 const grupo=Boolean(x.recorrencia_id);
-if(!confirm(grupo?'Excluir TODOS os meses vinculados, inclusive anteriores, futuros e pagos? Esta ação não pode ser desfeita.':'Excluir este lançamento?'))return;
+
+if(!confirm(grupo?
+'Excluir TODOS os meses vinculados, inclusive anteriores, futuros e pagos? Esta ação não pode ser desfeita.':
+'Excluir este lançamento?'))return;
+
 ocupado=true;
+
 try{
-const filtro={familia_id:'eq.'+familia};
-if(grupo) filtro.recorrencia_id='eq.'+x.recorrencia_id;
-else filtro.id='eq.'+x.id;
-await api('DELETE','lancamentos',filtro);
-await carregar();
-if(familia)atualizar();
-}catch(e){
-alert(e.message);
-}finally{
-ocupado=false;
-}
+
+const filtro={
+familia_id:'eq.'+familia
+};
+
+if(grupo){
+
+filtro.recorrencia_id='eq.'+x.recorrencia_id;
+
+}else{
+
+filtro.id='eq.'+x.id;
+
 }
 
+await api('DELETE','lancamentos',filtro);
+
+await carregar();
+
+if(familia)atualizar();
+
+}catch(e){
+
+alert(e.message);
+
+}finally{
+
+ocupado=false;
+
+}
+
+}
+
+/* GRÁFICOS E PLANEJAMENTO */
+
 function graficos(){
+
 $('grafico').replaceChildren();
 
 for(let i=0;i<3;i++){
+
 const m=avancar(base,i);
+
 const [r,d]=totais(m);
 
 const titulo=document.createElement('p');
-titulo.textContent=nomes[Number(m.slice(5))-1]+'/'+m.slice(0,4)+' | Saldo: '+moeda(r-d);
+
+titulo.textContent=
+nomes[Number(m.slice(5))-1]+
+'/'+m.slice(0,4)+
+' | Saldo: '+moeda(r-d);
+
 $('grafico').append(titulo);
 
-[['Receitas',r,'#26a659'],['Despesas',d,'#cc4040']].forEach(([nome,v,cor])=>{
+[
+['Receitas',r,'#26a659'],
+['Despesas',d,'#cc4040']
+].forEach(([nome,v,cor])=>{
+
 const label=document.createElement('div');
+
 label.textContent=nome+': '+moeda(v);
+
 const barra=document.createElement('div');
+
 barra.className='barra';
+
 barra.style.backgroundColor=cor;
+
 barra.style.width=(v/Math.max(r,d,1)*100)+'%';
+
 $('grafico').append(label,barra);
+
 });
+
 }
 
 $('janelaGraficos').showModal();
+
 }
 
+/* SINCRONIZAÇÃO AUTOMÁTICA A CADA 5 SEGUNDOS */
+
 setInterval(()=>{
+
 if(token&&familia&&!document.hidden&&!$('formulario').open&&!$('janelaGraficos').open){
+
 sincronizar();
+
 }
+
 },5000);
 
 document.addEventListener('visibilitychange',()=>{
+
 if(!document.hidden&&token&&familia)sincronizar();
+
 });
 
 restaurar();
+
 </script>
 </body>
 </html>
