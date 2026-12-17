@@ -23,43 +23,485 @@
 <script>
 const URL_BASE='https://uizbahfepzslcbbolftg.supabase.co';
 const CHAVE='sb_publishable_cnSoZSfTQDVtKKzI7tBVRQ_NeyV4nRF';
-const $=id=>document.getElementById(id);const SESSAO='controle_familiar_sessao';
+const $=id=>document.getElementById(id);
+const SESSAO='controle_familiar_sessao';
 let token=null,refresh=null,familia=null,registros=[],editando=null,ocupado=false,renovando=null,geracao=0,alvoSoma=null,modoSoma=1;
 const nomes=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
 function mesData(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 let base=mesData(new Date()),mesAtual=base;
 function avancar(m,n){const [a,b]=m.split('-').map(Number);return mesData(new Date(a,b-1+n,1));}
 function moeda(v){return (v/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
 function centavos(v){return Math.round(Number(v)*100);}
 function normalizarValor(valor){let texto=valor.trim();if(/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(texto)){texto=texto.replace(/\./g,'').replace(',','.');}else{texto=texto.replace(',','.');}return texto;}
+
 function salvarSessao(s){token=s.access_token;refresh=s.refresh_token;try{localStorage.setItem(SESSAO,JSON.stringify({access_token:token,refresh_token:refresh}));}catch(e){}}
-async function auth(tipo,dados){const r=await fetch(URL_BASE+'/auth/v1/token?grant_type='+tipo,{method:'POST',headers:{apikey:CHAVE,'Content-Type':'application/json'},body:JSON.stringify(dados)});if(!r.ok){const erro=Error('Não foi possível autenticar.');erro.status=r.status;throw erro;}return r.json();}
-async function renovar(){if(!renovando){const g=geracao;renovando=(async()=>{try{const s=await auth('refresh_token',{refresh_token:refresh});if(g!==geracao)throw Error('Sessão encerrada.');salvarSessao(s);}catch(e){if(g===geracao&&(e.status===400||e.status===401||e.status===403))sair();throw e;}})().finally(()=>{renovando=null;});}return renovando;}
-async function api(metodo,tabela,params={},dados){const g=geracao;const endereco=URL_BASE+'/rest/v1/'+tabela+'?'+new URLSearchParams(params);const enviar=()=>fetch(endereco,{method:metodo,headers:{apikey:CHAVE,Authorization:'Bearer '+token,'Content-Type':'application/json',Prefer:'return=representation'},body:dados===undefined?undefined:JSON.stringify(dados)});const anterior=token;let r=await enviar();if(g!==geracao)throw Error('Sessão encerrada.');if(r.status===401&&refresh){if(token===anterior)await renovar();if(g!==geracao)throw Error('Sessão encerrada.');r=await enviar();}if(g!==geracao)throw Error('Sessão encerrada.');if(!r.ok)throw Error('Erro no banco: '+r.status);const texto=await r.text();return texto?JSON.parse(texto):[];}
-async function iniciar(){const g=geracao;const m=await api('GET','membros',{select:'familia_id'});if(m.length===0){$('login').hidden=true;$('painel').hidden=true;$('novaFamilia').hidden=false;$('senha').value='';return;}if(m.length!==1)throw Error('Mais de uma família vinculada.');$('novaFamilia').hidden=true;familia=m[0].familia_id;await carregar();if(g!==geracao)return;$('senha').value='';$('login').hidden=true;$('painel').hidden=false;atualizar();}
-async function cadastrarConta(){if(!$('loginForm').reportValidity())return;const email=$('email').value.trim(),password=$('senha').value;if(password.length<6){alert('Use uma senha com pelo menos 6 caracteres.');return;}$('criarConta').disabled=true;$('entrar').disabled=true;try{const r=await fetch(URL_BASE+'/auth/v1/signup',{method:'POST',headers:{apikey:CHAVE,'Content-Type':'application/json'},body:JSON.stringify({email,password})});const s=await r.json();if(!r.ok)throw Error(s.msg||s.message||'Não foi possível cadastrar.');if(s.access_token){salvarSessao(s);await iniciar();}else{alert('Confira seu e-mail para confirmar o cadastro. Depois, volte ao aplicativo e entre. Se já possui conta, use Entrar.');}}catch(e){alert(e.message);}finally{$('criarConta').disabled=false;$('entrar').disabled=false;}}
-$('familiaForm').onsubmit=async e=>{e.preventDefault();const nome=$('nomeFamilia').value.trim();if(!nome)return;$('criarFamilia').disabled=true;try{await api('POST','rpc/criar_familia_propria',{},{nome_familia:nome});await iniciar();}catch(e){try{await iniciar();}catch(_){}if(!$('novaFamilia').hidden)alert(e.message);}finally{$('criarFamilia').disabled=false;}};
-$('loginForm').onsubmit=async e=>{e.preventDefault();$('entrar').disabled=true;$('criarConta').disabled=true;try{const s=await auth('password',{email:$('email').value.trim(),password:$('senha').value});salvarSessao(s);await iniciar();}catch(e){sair();alert(e.message);}finally{$('entrar').disabled=false;$('criarConta').disabled=false;}};
-async function restaurar(){$('entrar').disabled=true;$('criarConta').disabled=true;try{const s=JSON.parse(localStorage.getItem(SESSAO)||'null');if(!s||!s.access_token||!s.refresh_token)return;token=s.access_token;refresh=s.refresh_token;await iniciar();}catch(e){$('conexao').textContent='Não foi possível restaurar a sessão.';if(token)alert('Confira a internet ou entre novamente.');}finally{$('entrar').disabled=false;$('criarConta').disabled=false;}}
-function sair(){geracao++;token=null;refresh=null;familia=null;registros=[];alvoSoma=null;try{localStorage.removeItem(SESSAO);}catch(e){}$('painel').hidden=true;$('novaFamilia').hidden=true;$('nomeFamilia').value='';$('login').hidden=false;$('lista').replaceChildren();$('senha').value='';for(const id of ['formulario','janelaGraficos','janelaSoma','janelaSubitens'])if($(id).open)$(id).close();}
-async function carregar(){const g=geracao,novoBase=base;let linhas=[];await api('POST','rpc/gerar_recorrencias_ate',{},{ate:avancar(novoBase,2)+'-01'});while(true){const pagina=await api('GET','lancamentos',{select:'*',familia_id:'eq.'+familia,vencimento:'gte.'+novoBase+'-01',and:'(vencimento.lt.'+avancar(novoBase,3)+'-01)',order:'id.asc',limit:100,offset:linhas.length});linhas.push(...pagina);if(pagina.length<100)break;}if(g!==geracao)return;base=novoBase;if(mesAtual<base||mesAtual>avancar(base,2))mesAtual=base;registros=linhas;$('conexao').textContent='Sincronizado às '+new Date().toLocaleTimeString('pt-BR');}
-async function navegar(delta){if(ocupado)return;const anterior=base,selecionado=mesAtual;base=avancar(base,delta);mesAtual=avancar(mesAtual,delta);ocupado=true;try{await carregar();atualizar();}catch(e){base=anterior;mesAtual=selecionado;alert(e.message);}finally{ocupado=false;}}
-async function sincronizar(){if(ocupado||!familia||$('painel').hidden)return;ocupado=true;try{await carregar();if(familia)atualizar();}catch(e){$('conexao').textContent='Falha na conexão. Tentando novamente.';}finally{ocupado=false;}}
+
+async function auth(tipo,dados){
+    const r=await fetch(URL_BASE+'/auth/v1/token?grant_type='+tipo,{
+        method:'POST',
+        headers:{apikey:CHAVE,'Content-Type':'application/json'},
+        body:JSON.stringify(dados)
+    });
+    if(!r.ok){const erro=Error('Não foi possível autenticar.');erro.status=r.status;throw erro;}
+    return r.json();
+}
+
+async function renovar(){
+    if(!renovando){
+        const g=geracao;
+        renovando=(async()=>{
+            try{
+                const s=await auth('refresh_token',{refresh_token:refresh});
+                if(g!==geracao)throw Error('Sessão encerrada.');
+                salvarSessao(s);
+            }catch(e){
+                if(g===geracao&&(e.status===400||e.status===401||e.status===403))sair();
+                throw e;
+            }
+        })().finally(()=>{renovando=null;});
+    }
+    return renovando;
+}
+
+async function api(metodo,tabela,params={},dados){
+    const g=geracao;
+    const endereco=URL_BASE+'/rest/v1/'+tabela+'?'+new URLSearchParams(params);
+    const enviar=()=>fetch(endereco,{
+        method:metodo,
+        headers:{
+            apikey:CHAVE,
+            Authorization:'Bearer '+token,
+            'Content-Type':'application/json',
+            Prefer:'return=representation'
+        },
+        body:dados===undefined?undefined:JSON.stringify(dados)
+    });
+    const anterior=token;
+    let r=await enviar();
+    if(g!==geracao)throw Error('Sessão encerrada.');
+    if(r.status===401&&refresh){
+        if(token===anterior)await renovar();
+        if(g!==geracao)throw Error('Sessão encerrada.');
+        r=await enviar();
+    }
+    if(g!==geracao)throw Error('Sessão encerrada.');
+    if(!r.ok)throw Error('Erro no banco: '+r.status);
+    const texto=await r.text();
+    return texto?JSON.parse(texto):[];
+}
+
+async function iniciar(){
+    const g=geracao;
+    const m=await api('GET','membros',{select:'familia_id'});
+    if(m.length===0){
+        $('login').hidden=true;
+        $('painel').hidden=true;
+        $('novaFamilia').hidden=false;
+        $('senha').value='';
+        return;
+    }
+    if(m.length!==1)throw Error('Mais de uma família vinculada.');
+    $('novaFamilia').hidden=true;
+    familia=m[0].familia_id;
+    await carregar();
+    if(g!==geracao)return;
+    $('senha').value='';
+    $('login').hidden=true;
+    $('painel').hidden=false;
+    atualizar();
+}
+
+async function cadastrarConta(){
+    if(!$('loginForm').reportValidity())return;
+    const email=$('email').value.trim(),password=$('senha').value;
+    if(password.length<6){alert('Use uma senha com pelo menos 6 caracteres.');return;}
+    $('criarConta').disabled=true;
+    $('entrar').disabled=true;
+    try{
+        const r=await fetch(URL_BASE+'/auth/v1/signup',{
+            method:'POST',
+            headers:{apikey:CHAVE,'Content-Type':'application/json'},
+            body:JSON.stringify({email,password})
+        });
+        const s=await r.json();
+        if(!r.ok)throw Error(s.msg||s.message||'Não foi possível cadastrar.');
+        if(s.access_token){
+            salvarSessao(s);
+            await iniciar();
+        }else{
+            alert('Confira seu e-mail para confirmar o cadastro. Depois, volte ao aplicativo e entre. Se já possui conta, use Entrar.');
+        }
+    }catch(e){alert(e.message);}
+    finally{$('criarConta').disabled=false;$('entrar').disabled=false;}
+}
+
+$('familiaForm').onsubmit=async e=>{
+    e.preventDefault();
+    const nome=$('nomeFamilia').value.trim();
+    if(!nome)return;
+    $('criarFamilia').disabled=true;
+    try{
+        await api('POST','rpc/criar_familia_propria',{},{nome_familia:nome});
+        await iniciar();
+    }catch(e){
+        try{await iniciar();}catch(_){}
+        if(!$('novaFamilia').hidden)alert(e.message);
+    }finally{$('criarFamilia').disabled=false;}
+};
+
+$('loginForm').onsubmit=async e=>{
+    e.preventDefault();
+    $('entrar').disabled=true;
+    $('criarConta').disabled=true;
+    try{
+        const s=await auth('password',{email:$('email').value.trim(),password:$('senha').value});
+        salvarSessao(s);
+        await iniciar();
+    }catch(e){sair();alert(e.message);}
+    finally{$('entrar').disabled=false;$('criarConta').disabled=false;}
+};
+
+async function restaurar(){
+    $('entrar').disabled=true;
+    $('criarConta').disabled=true;
+    try{
+        const s=JSON.parse(localStorage.getItem(SESSAO)||'null');
+        if(!s||!s.access_token||!s.refresh_token)return;
+        token=s.access_token;
+        refresh=s.refresh_token;
+        await iniciar();
+    }catch(e){
+        $('conexao').textContent='Não foi possível restaurar a sessão.';
+        if(token)alert('Confira a internet ou entre novamente.');
+    }finally{$('entrar').disabled=false;$('criarConta').disabled=false;}
+}
+
+function sair(){
+    geracao++;
+    token=null;
+    refresh=null;
+    familia=null;
+    registros=[];
+    alvoSoma=null;
+    try{localStorage.removeItem(SESSAO);}catch(e){}
+    $('painel').hidden=true;
+    $('novaFamilia').hidden=true;
+    $('nomeFamilia').value='';
+    $('login').hidden=false;
+    $('lista').replaceChildren();
+    $('senha').value='';
+    for(const id of ['formulario','janelaGraficos','janelaSoma','janelaSubitens']){
+        if($(id).open)$(id).close();
+    }
+}
+
+/* CARREGAMENTO DOS LANÇAMENTOS E SUBITENS */
+async function carregar(){
+    const g=geracao;
+    const novoBase=base;
+    let linhas=[];
+
+    await api('POST','rpc/gerar_recorrencias_ate',{},{ate:avancar(novoBase,2)+'-01'});
+
+    while(true){
+        const pagina=await api('GET','lancamentos',{
+            select:'*',
+            familia_id:'eq.'+familia,
+            vencimento:'gte.'+novoBase+'-01',
+            and:'(vencimento.lt.'+avancar(novoBase,3)+'-01)',
+            order:'id.asc',
+            limit:100,
+            offset:linhas.length
+        });
+        linhas.push(...pagina);
+        if(pagina.length<100)break;
+    }
+
+    if(g!==geracao)return;
+
+    base=novoBase;
+    if(mesAtual<base||mesAtual>avancar(base,2))mesAtual=base;
+
+    // Busca os subitens cadastrados para a família
+    const itens=await api('GET','lancamento_subitens',{
+        select:'parent_lancamento_id,valor',
+        familia_id:'eq.'+familia
+    });
+
+    if(g!==geracao)return;
+
+    // Agrupa os valores dos subitens por lançamento
+    const somas=new Map();
+
+    itens.forEach(item=>{
+        const id=String(item.parent_lancamento_id);
+        somas.set(id,(somas.get(id)||0)+centavos(item.valor));
+    });
+
+    // Calcula o valor exibido sem alterar o valor original do banco
+    linhas.forEach(x=>{
+        const adicional=somas.get(String(x.id))||0;
+        x.valor_total=(centavos(x.valor)+adicional)/100;
+    });
+
+    registros=linhas;
+    $('conexao').textContent='Sincronizado às '+new Date().toLocaleTimeString('pt-BR');
+}
+
+async function navegar(delta){
+    if(ocupado)return;
+    const anterior=base,selecionado=mesAtual;
+    base=avancar(base,delta);
+    mesAtual=avancar(mesAtual,delta);
+    ocupado=true;
+    try{
+        await carregar();
+        atualizar();
+    }catch(e){
+        base=anterior;
+        mesAtual=selecionado;
+        alert(e.message);
+    }finally{ocupado=false;}
+}
+
+async function sincronizar(){
+    if(ocupado||!familia||$('painel').hidden)return;
+    ocupado=true;
+    try{
+        await carregar();
+        if(familia)atualizar();
+    }catch(e){
+        $('conexao').textContent='Falha na conexão. Tentando novamente.';
+    }finally{ocupado=false;}
+}
+
 function dados(m){return registros.filter(x=>x.vencimento.slice(0,7)===m);}
-function totais(m){let r=0,d=0,p=0;dados(m).forEach(x=>{const v=centavos(x.valor);if(x.tipo==='receita')r+=v;else{d+=v;if(!x.pago)p+=v;}});return [r,d,p];}
-function botao(t,f){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=f;return b;}
-function atualizar(){$('meses').replaceChildren();$('meses').append(botao('‹',()=>navegar(-1)));for(let i=0;i<3;i++){const m=avancar(base,i),nome=nomes[Number(m.slice(5))-1].slice(0,3)+'/'+m.slice(0,4);$('meses').append(botao((m===mesAtual?'> ':'')+nome,()=>{mesAtual=m;atualizar();}));}$('meses').append(botao('›',()=>navegar(1)));const [r,d,p]=totais(mesAtual),pago=d-p,saldo=r-d,nomeMes=nomes[Number(mesAtual.slice(5))-1]+'/'+mesAtual.slice(0,4);
-$('resumo').innerHTML=`<div class="resumo-titulo">RESUMO DE ${nomeMes.toUpperCase()}</div><div class="resumo-grid"><div class="quadro receitas"><span>↗ Receitas</span><strong>${moeda(r)}</strong></div><div class="quadro despesas"><span>↘ Despesas</span><strong>${moeda(d)}</strong></div><div class="quadro pagos"><span>✓ Total pago</span><strong>${moeda(pago)}</strong></div><div class="quadro pendentes"><span>◷ A pagar</span><strong>${moeda(p)}</strong></div><div class="quadro saldo"><span>SALDO PREVISTO DO MÊS</span><strong style="color:${saldo>=0?'#65dc99':'#ff8585'}">${moeda(saldo)}</strong></div></div>`;
-$('lista').replaceChildren();dados(mesAtual).forEach(x=>{const item=document.createElement('div');item.className='item';const texto=document.createElement('p');const estado=x.tipo==='receita'?(x.pago?'Recebido':'A receber'):(x.pago?'Pago':'Pendente');texto.textContent=x.descricao+(x.total_parcelas?' ('+x.parcela_atual+'/'+x.total_parcelas+')':'')+' | '+moeda(centavos(x.valor))+'\n'+(x.tipo==='receita'?'Receita':'Despesa')+' - '+(x.categoria||'Outros')+' - '+estado;if(x.tipo==='despesa'){const b=botao('⊕',()=>abrirSoma(x));b.className='somar';b.title='Adicionar valor à despesa';b.setAttribute('aria-label','Adicionar valor a '+x.descricao);const menos=botao('⊖',()=>abrirSoma(x,-1));menos.className='somar subtrair';menos.title='Subtrair valor da despesa';menos.setAttribute('aria-label','Subtrair valor de '+x.descricao);texto.prepend(b,menos);}item.append(texto);const linha=document.createElement('div');linha.className='row';linha.append(botao('Alternar status',()=>status(x)),botao('Editar',()=>abrir(x)),botao('Excluir',()=>excluir(x)));if(x.tipo==='despesa')linha.append(botao('Itens da compra',()=>abrirSubitens(x)));item.append(linha);$('lista').append(item);});if(!dados(mesAtual).length)$('lista').textContent='Nenhum lançamento neste mês.';}
-function abrir(x=null){editando=x;$('titulo').textContent=x?'Editar lançamento':'Novo lançamento';$('descricao').value=x?x.descricao:'';$('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';$('categoria').value=x?(x.categoria||'Outros'):'Variável';$('valor').value=x?String(x.valor).replace('.',','):'';$('quantidade').value=x&&x.total_parcelas?String(x.total_parcelas):'1';$('categoria').disabled=false;$('tipo').disabled=!!(x&&x.recorrencia_id);$('escopoEdicao').hidden=!(x&&x.recorrencia_id);$('modoEdicao').value='mes';mostrarParcelas();$('formulario').showModal();}
-function mostrarParcelas(){const visivel=$('categoria').value==='Parcelada';$('parcelas').hidden=!visivel;$('quantidade').disabled=!visivel;}$('categoria').onchange=mostrarParcelas;
-$('cadastro').onsubmit=async e=>{e.preventDefault();if(ocupado){alert('Aguarde a sincronização e tente novamente.');return;}const texto=normalizarValor($('valor').value),v=Number(texto),nome=$('descricao').value.trim();if(!nome||!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){alert('Informe uma descrição e um valor válido.');return;}const dados={descricao:nome,tipo:$('tipo').value.toLowerCase(),categoria:$('categoria').value,valor:v.toFixed(2)};ocupado=true;$('salvar').disabled=true;try{if(editando){const n=dados.categoria==='Parcelada'?Number($('quantidade').value):1;if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');if(dados.categoria!==editando.categoria||(dados.categoria==='Parcelada'&&n!==editando.total_parcelas)){if(!confirm('Alterar a categoria ou parcelas a partir deste mês? Repetições futuras pendentes do grupo antigo serão substituídas.'))return;}if(editando.recorrencia_id&&$('modoEdicao').value==='mes'&&dados.categoria===editando.categoria&&(dados.categoria!=='Parcelada'||n===editando.total_parcelas)){await api('PATCH','lancamentos',{id:'eq.'+editando.id,familia_id:'eq.'+familia},{descricao:dados.descricao,valor:dados.valor});}else{await api('POST','rpc/editar_categoria_lancamento',{},{p_id:editando.id,p_descricao:dados.descricao,p_tipo:dados.tipo,p_categoria:dados.categoria,p_valor:dados.valor,p_quantidade:n});}}else{const fixa=dados.categoria==='Fixa',parcelada=dados.categoria==='Parcelada',n=parcelada?Number($('quantidade').value):1;if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');const grupo=fixa||parcelada?crypto.randomUUID():null,novos=[];for(let i=0;i<n;i++){novos.push({...dados,familia_id:familia,vencimento:avancar(mesAtual,i)+'-01',pago:false,recorrencia_id:grupo,recorrencia_ativa:fixa,parcela_atual:parcelada?i+1:null,total_parcelas:parcelada?n:null});}await api('POST','lancamentos',{},novos);}$('formulario').close();await carregar();if(familia)atualizar();}catch(e){alert(e.message);}finally{ocupado=false;$('salvar').disabled=false;}};
+
+/* TOTAL DO MÊS: CONSIDERA OS SUBITENS */
+function totais(m){
+    let r=0,d=0,p=0;
+
+    dados(m).forEach(x=>{
+        const valor=x.tipo==='despesa'?(x.valor_total??x.valor):x.valor;
+        const v=centavos(valor);
+
+        if(x.tipo==='receita'){
+            r+=v;
+        }else{
+            d+=v;
+            if(!x.pago)p+=v;
+        }
+    });
+
+    return [r,d,p];
+}
+
+function botao(t,f){
+    const b=document.createElement('button');
+    b.type='button';
+    b.textContent=t;
+    b.onclick=f;
+    return b;
+}
+
+function atualizar(){
+    $('meses').replaceChildren();
+    $('meses').append(botao('‹',()=>navegar(-1)));
+
+    for(let i=0;i<3;i++){
+        const m=avancar(base,i);
+        const nome=nomes[Number(m.slice(5))-1].slice(0,3)+'/'+m.slice(0,4);
+        $('meses').append(botao((m===mesAtual?'> ':'')+nome,()=>{
+            mesAtual=m;
+            atualizar();
+        }));
+    }
+
+    $('meses').append(botao('›',()=>navegar(1)));
+
+    const [r,d,p]=totais(mesAtual);
+    const pago=d-p;
+    const saldo=r-d;
+    const nomeMes=nomes[Number(mesAtual.slice(5))-1]+'/'+mesAtual.slice(0,4);
+
+    $('resumo').innerHTML=`<div class="resumo-titulo">RESUMO DE ${nomeMes.toUpperCase()}</div><div class="resumo-grid"><div class="quadro receitas"><span>↗ Receitas</span><strong>${moeda(r)}</strong></div><div class="quadro despesas"><span>↘ Despesas</span><strong>${moeda(d)}</strong></div><div class="quadro pagos"><span>✓ Total pago</span><strong>${moeda(pago)}</strong></div><div class="quadro pendentes"><span>◷ A pagar</span><strong>${moeda(p)}</strong></div><div class="quadro saldo"><span>SALDO PREVISTO DO MÊS</span><strong style="color:${saldo>=0?'#65dc99':'#ff8585'}">${moeda(saldo)}</strong></div></div>`;
+
+    $('lista').replaceChildren();
+
+    dados(mesAtual).forEach(x=>{
+        const item=document.createElement('div');
+        item.className='item';
+
+        const texto=document.createElement('p');
+        const estado=x.tipo==='receita'?(x.pago?'Recebido':'A receber'):(x.pago?'Pago':'Pendente');
+        const valorExibido=x.tipo==='despesa'?(x.valor_total??x.valor):x.valor;
+
+        texto.textContent=x.descricao+
+            (x.total_parcelas?' ('+x.parcela_atual+'/'+x.total_parcelas+')':'')+
+            ' | '+moeda(centavos(valorExibido))+
+            '\n'+(x.tipo==='receita'?'Receita':'Despesa')+
+            ' - '+(x.categoria||'Outros')+' - '+estado;
+
+        if(x.tipo==='despesa'){
+            const b=botao('⊕',()=>abrirSoma(x));
+            b.className='somar';
+            b.title='Adicionar valor à despesa';
+            b.setAttribute('aria-label','Adicionar valor a '+x.descricao);
+
+            const menos=botao('⊖',()=>abrirSoma(x,-1));
+            menos.className='somar subtrair';
+            menos.title='Subtrair valor da despesa';
+            menos.setAttribute('aria-label','Subtrair valor de '+x.descricao);
+
+            texto.prepend(b,menos);
+        }
+
+        item.append(texto);
+
+        const linha=document.createElement('div');
+        linha.className='row';
+
+        linha.append(
+            botao('Alternar status',()=>status(x)),
+            botao('Editar',()=>abrir(x)),
+            botao('Excluir',()=>excluir(x))
+        );
+
+        if(x.tipo==='despesa'){
+            linha.append(botao('Itens da compra',()=>abrirSubitens(x)));
+        }
+
+        item.append(linha);
+        $('lista').append(item);
+    });
+
+    if(!dados(mesAtual).length)$('lista').textContent='Nenhum lançamento neste mês.';
+}
+
+function abrir(x=null){
+    editando=x;
+    $('titulo').textContent=x?'Editar lançamento':'Novo lançamento';
+    $('descricao').value=x?x.descricao:'';
+    $('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';
+    $('categoria').value=x?(x.categoria||'Outros'):'Variável';
+    $('valor').value=x?String(x.valor).replace('.',','):'';
+    $('quantidade').value=x&&x.total_parcelas?String(x.total_parcelas):'1';
+    $('categoria').disabled=false;
+    $('tipo').disabled=!!(x&&x.recorrencia_id);
+    $('escopoEdicao').hidden=!(x&&x.recorrencia_id);
+    $('modoEdicao').value='mes';
+    mostrarParcelas();
+    $('formulario').showModal();
+}
+
+function mostrarParcelas(){
+    const visivel=$('categoria').value==='Parcelada';
+    $('parcelas').hidden=!visivel;
+    $('quantidade').disabled=!visivel;
+}
+$('categoria').onchange=mostrarParcelas;
+
+$('cadastro').onsubmit=async e=>{
+    e.preventDefault();
+
+    if(ocupado){
+        alert('Aguarde a sincronização e tente novamente.');
+        return;
+    }
+
+    const texto=normalizarValor($('valor').value);
+    const v=Number(texto);
+    const nome=$('descricao').value.trim();
+
+    if(!nome||!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){
+        alert('Informe uma descrição e um valor válido.');
+        return;
+    }
+
+    const dados={
+        descricao:nome,
+        tipo:$('tipo').value.toLowerCase(),
+        categoria:$('categoria').value,
+        valor:v.toFixed(2)
+    };
+
+    ocupado=true;
+    $('salvar').disabled=true;
+
+    try{
+        if(editando){
+            const n=dados.categoria==='Parcelada'?Number($('quantidade').value):1;
+
+            if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');
+
+            if(dados.categoria!==editando.categoria||(dados.categoria==='Parcelada'&&n!==editando.total_parcelas)){
+                if(!confirm('Alterar a categoria ou parcelas a partir deste mês? Repetições futuras pendentes do grupo antigo serão substituídas.'))return;
+            }
+
+            if(editando.recorrencia_id&&$('modoEdicao').value==='mes'&&dados.categoria===editando.categoria&&(dados.categoria!=='Parcelada'||n===editando.total_parcelas)){
+                await api('PATCH','lancamentos',{
+                    id:'eq.'+editando.id,
+                    familia_id:'eq.'+familia
+                },{
+                    descricao:dados.descricao,
+                    valor:dados.valor
+                });
+            }else{
+                await api('POST','rpc/editar_categoria_lancamento',{},{
+                    p_id:editando.id,
+                    p_descricao:dados.descricao,
+                    p_tipo:dados.tipo,
+                    p_categoria:dados.categoria,
+                    p_valor:dados.valor,
+                    p_quantidade:n
+                });
+            }
+        }else{
+            const fixa=dados.categoria==='Fixa';
+            const parcelada=dados.categoria==='Parcelada';
+            const n=parcelada?Number($('quantidade').value):1;
+
+            if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');
+
+            const grupo=fixa||parcelada?crypto.randomUUID():null;
+            const novos=[];
+
+            for(let i=0;i<n;i++){
+                novos.push({
+                    ...dados,
+                    familia_id:familia,
+                    vencimento:avancar(mesAtual,i)+'-01',
+                    pago:false,
+                    recorrencia_id:grupo,
+                    recorrencia_ativa:fixa,
+                    parcela_atual:parcelada?i+1:null,
+                    total_parcelas:parcelada?n:null
+                });
+            }
+
+            await api('POST','lancamentos',{},novos);
+        }
+
+        $('formulario').close();
+        await carregar();
+        if(familia)atualizar();
+
+    }catch(e){
+        alert(e.message);
+    }finally{
+        ocupado=false;
+        $('salvar').disabled=false;
+    }
+};
 
 /* CONTROLE DOS SUBITENS DA COMPRA */
-let despesaSubitens=null, subitensAtuais=[];
+let despesaSubitens=null;
+let subitensAtuais=[];
 
 async function abrirSubitens(x){
     if(ocupado)return;
+
     despesaSubitens=x;
     $('tituloSubitens').textContent='Itens: '+x.descricao;
     $('listaSubitens').textContent='Carregando itens...';
@@ -70,7 +512,6 @@ async function abrirSubitens(x){
 
     try{
         await carregarSubitens();
-        await sincronizarValorCompra();
     }catch(e){
         $('listaSubitens').textContent='Não foi possível carregar os itens: '+e.message;
     }
@@ -79,67 +520,17 @@ async function abrirSubitens(x){
 async function carregarSubitens(){
     if(!despesaSubitens)return;
 
-    subitensAtuais=await api(
-        'GET',
-        'lancamento_subitens',
-        {
-            select:'id,descricao,valor,created_at',
-            familia_id:'eq.'+familia,
-            parent_lancamento_id:'eq.'+String(despesaSubitens.id),
-            order:'created_at.asc'
-        }
-    );
+    subitensAtuais=await api('GET','lancamento_subitens',{
+        select:'id,descricao,valor,created_at',
+        familia_id:'eq.'+familia,
+        parent_lancamento_id:'eq.'+String(despesaSubitens.id),
+        order:'created_at.asc'
+    });
 
     renderizarSubitens();
 }
 
-/* NOVA FUNÇÃO: ATUALIZA O VALOR DA COMPRA PRINCIPAL */
-async function sincronizarValorCompra(){
-    if(!despesaSubitens)return;
-
-    // Soma os valores de todos os produtos em centavos
-    const totalCentavos=subitensAtuais.reduce(
-        (soma,item)=>soma+centavos(item.valor),
-        0
-    );
-
-    // Converte a soma para reais
-    const valorFinal=(totalCentavos/100).toFixed(2);
-
-    // Salva o total na despesa principal do Supabase
-    const alterados=await api(
-        'PATCH',
-        'lancamentos',
-        {
-            id:'eq.'+String(despesaSubitens.id),
-            familia_id:'eq.'+String(familia)
-        },
-        {
-            valor:valorFinal
-        }
-    );
-
-    if(alterados.length!==1){
-        throw Error('Não foi possível atualizar o valor da compra principal.');
-    }
-
-    // Atualiza o lançamento que está aberto
-    despesaSubitens.valor=valorFinal;
-
-    // Atualiza também a lista de lançamentos em memória
-    const principal=registros.find(
-        x=>String(x.id)===String(despesaSubitens.id)
-    );
-
-    if(principal){
-        principal.valor=valorFinal;
-    }
-
-    // Atualiza os totais e os valores exibidos na tela
-    atualizar();
-    renderizarSubitens();
-}
-
+/* MOSTRA OS ITENS E O TOTAL DA COMPRA */
 function renderizarSubitens(){
     const lista=$('listaSubitens');
     lista.replaceChildren();
@@ -165,19 +556,21 @@ function renderizarSubitens(){
             ocupado=true;
 
             try{
-                await api(
-                    'DELETE',
-                    'lancamento_subitens',
-                    {
-                        id:'eq.'+it.id,
-                        familia_id:'eq.'+familia,
-                        parent_lancamento_id:'eq.'+String(despesaSubitens.id)
-                    }
+                await api('DELETE','lancamento_subitens',{
+                    id:'eq.'+it.id,
+                    familia_id:'eq.'+familia,
+                    parent_lancamento_id:'eq.'+String(despesaSubitens.id)
+                });
+
+                // Recarrega os lançamentos e recalcula os totais
+                await carregar();
+
+                despesaSubitens=registros.find(
+                    x=>String(x.id)===String(despesaSubitens.id)
                 );
 
-                // Recarrega os itens e recalcula a compra
                 await carregarSubitens();
-                await sincronizarValorCompra();
+                atualizar();
 
             }catch(e){
                 alert(e.message);
@@ -191,11 +584,14 @@ function renderizarSubitens(){
         lista.append(linha);
     });
 
+    const valorPrincipal=despesaSubitens.valor_total??despesaSubitens.valor;
+
     $('totalSubitens').textContent=
         'Total dos itens: '+moeda(total)+
-        ' | Despesa: '+moeda(centavos(despesaSubitens.valor));
+        ' | Despesa: '+moeda(centavos(valorPrincipal));
 }
 
+/* ADICIONAR SUBITEM */
 $('formSubitem').onsubmit=async e=>{
     e.preventDefault();
 
@@ -221,24 +617,25 @@ $('formSubitem').onsubmit=async e=>{
     $('adicionarSubitem').disabled=true;
 
     try{
-        await api(
-            'POST',
-            'lancamento_subitens',
-            {},
-            [{
-                familia_id:String(familia),
-                parent_lancamento_id:String(despesaSubitens.id),
-                descricao,
-                valor:valor.toFixed(2)
-            }]
-        );
+        await api('POST','lancamento_subitens',{},[{
+            familia_id:String(familia),
+            parent_lancamento_id:String(despesaSubitens.id),
+            descricao,
+            valor:valor.toFixed(2)
+        }]);
 
         $('descricaoSubitem').value='';
         $('valorSubitem').value='';
 
-        // Recarrega a lista e atualiza o valor principal
+        // Busca novamente os dados para atualizar a soma
+        await carregar();
+
+        despesaSubitens=registros.find(
+            x=>String(x.id)===String(despesaSubitens.id)
+        );
+
         await carregarSubitens();
-        await sincronizarValorCompra();
+        atualizar();
 
     }catch(e){
         alert(e.message);
@@ -248,11 +645,178 @@ $('formSubitem').onsubmit=async e=>{
     }
 };
 
-function abrirSoma(x,modo=1){if(ocupado)return;alvoSoma=x;modoSoma=modo;$('tituloSoma').textContent=modo===1?'Adicionar valor à despesa':'Subtrair valor da despesa';$('labelSoma').textContent=modo===1?'Valor adicional':'Valor a descontar';$('confirmarSoma').textContent=modo===1?'Somar valor':'Subtrair valor';$('confirmarSoma').style.background=modo===1?'#20864b':'#b93838';$('infoSoma').textContent=x.descricao+' | Valor atual: '+moeda(centavos(x.valor))+(x.recorrencia_id&&['Fixa','Parcelada'].includes(x.categoria)?' — escolha quais meses deseja alterar.':' — somente este lançamento.');$('escopoSoma').hidden=!x.recorrencia_id;$('modoEscopoSoma').value='mes';$('valorSoma').value='';$('janelaSoma').showModal();}
-$('formSoma').onsubmit=async e=>{e.preventDefault();if(ocupado||!alvoSoma)return;const texto=normalizarValor($('valorSoma').value),v=Number(texto);if(!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){alert('Informe um valor válido.');return;}ocupado=true;$('confirmarSoma').disabled=true;try{if(alvoSoma.recorrencia_id&&$('modoEscopoSoma').value==='todos'){if(!confirm('Alterar todos os meses vinculados, inclusive pagos?'))return;await api('POST','rpc/somar_despesa',{},{p_id:String(alvoSoma.id),p_valor:(modoSoma*v).toFixed(2)});}else{const filtro={id:'eq.'+alvoSoma.id,familia_id:'eq.'+familia};const linhas=await api('GET','lancamentos',{...filtro,select:'id,valor'});if(linhas.length!==1)throw Error('Despesa não encontrada.');const atual=linhas[0].valor,novo=centavos(atual)+modoSoma*centavos(v);if(novo<0||novo>99999999900)throw Error('Valor final inválido.');const alterados=await api('PATCH','lancamentos',{...filtro,valor:'eq.'+atual},{valor:(novo/100).toFixed(2)});if(alterados.length!==1)throw Error('Valor alterado em outro aparelho. Sincronize e tente novamente.');}$('janelaSoma').close();alvoSoma=null;try{await carregar();if(familia)atualizar();}catch(e){alert('Valor salvo. Sincronize para atualizar a tela. Não repita a operação.');}}catch(e){alert(e.message+' — confira o valor antes de tentar novamente.');}finally{ocupado=false;$('confirmarSoma').disabled=false;}};
-async function status(x){if(ocupado)return;ocupado=true;try{await api('PATCH','lancamentos',{id:'eq.'+x.id,familia_id:'eq.'+familia},{pago:!x.pago});await carregar();if(familia)atualizar();}catch(e){alert(e.message);}finally{ocupado=false;}}
-async function excluir(x){if(ocupado)return;const grupo=Boolean(x.recorrencia_id);if(!confirm(grupo?'Excluir TODOS os meses vinculados, inclusive anteriores, futuros e pagos? Esta ação não pode ser desfeita.':'Excluir este lançamento?'))return;ocupado=true;try{const filtro={familia_id:'eq.'+familia};if(grupo)filtro.recorrencia_id='eq.'+x.recorrencia_id;else filtro.id='eq.'+x.id;await api('DELETE','lancamentos',filtro);await carregar();if(familia)atualizar();}catch(e){alert(e.message);}finally{ocupado=false;}}
-function graficos(){$('grafico').replaceChildren();for(let i=0;i<3;i++){const m=avancar(base,i),[r,d]=totais(m),titulo=document.createElement('p');titulo.textContent=nomes[Number(m.slice(5))-1]+'/'+m.slice(0,4)+' | Saldo: '+moeda(r-d);$('grafico').append(titulo);[['Receitas',r,'#26a659'],['Despesas',d,'#cc4040']].forEach(([nome,v,cor])=>{const label=document.createElement('div');label.textContent=nome+': '+moeda(v);const barra=document.createElement('div');barra.className='barra';barra.style.backgroundColor=cor;barra.style.width=(v/Math.max(r,d,1)*100)+'%';$('grafico').append(label,barra);});}$('janelaGraficos').showModal();}
-setInterval(()=>{if(token&&familia&&!document.hidden&&!$('formulario').open&&!$('janelaGraficos').open&&!$('janelaSoma').open)sincronizar();},5000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&familia&&!$('janelaSoma').open)sincronizar();});restaurar();
+/* SOMAR OU SUBTRAIR VALORES DA DESPESA */
+function abrirSoma(x,modo=1){
+    if(ocupado)return;
+
+    alvoSoma=x;
+    modoSoma=modo;
+
+    const valorAtual=x.valor_total??x.valor;
+
+    $('tituloSoma').textContent=modo===1?'Adicionar valor à despesa':'Subtrair valor da despesa';
+    $('labelSoma').textContent=modo===1?'Valor adicional':'Valor a descontar';
+    $('confirmarSoma').textContent=modo===1?'Somar valor':'Subtrair valor';
+    $('confirmarSoma').style.background=modo===1?'#20864b':'#b93838';
+
+    $('infoSoma').textContent=x.descricao+' | Valor atual: '+moeda(centavos(valorAtual))+
+        (x.recorrencia_id&&['Fixa','Parcelada'].includes(x.categoria)?' — escolha quais meses deseja alterar.':' — somente este lançamento.');
+
+    $('escopoSoma').hidden=!x.recorrencia_id;
+    $('modoEscopoSoma').value='mes';
+    $('valorSoma').value='';
+    $('janelaSoma').showModal();
+}
+
+$('formSoma').onsubmit=async e=>{
+    e.preventDefault();
+
+    if(ocupado||!alvoSoma)return;
+
+    const texto=normalizarValor($('valorSoma').value);
+    const v=Number(texto);
+
+    if(!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){
+        alert('Informe um valor válido.');
+        return;
+    }
+
+    ocupado=true;
+    $('confirmarSoma').disabled=true;
+
+    try{
+        if(alvoSoma.recorrencia_id&&$('modoEscopoSoma').value==='todos'){
+            if(!confirm('Alterar todos os meses vinculados, inclusive pagos?'))return;
+
+            await api('POST','rpc/somar_despesa',{},{
+                p_id:String(alvoSoma.id),
+                p_valor:(modoSoma*v).toFixed(2)
+            });
+        }else{
+            const filtro={
+                id:'eq.'+alvoSoma.id,
+                familia_id:'eq.'+familia
+            };
+
+            const linhas=await api('GET','lancamentos',{
+                ...filtro,
+                select:'id,valor'
+            });
+
+            if(linhas.length!==1)throw Error('Despesa não encontrada.');
+
+            const atual=linhas[0].valor;
+            const novo=centavos(atual)+modoSoma*centavos(v);
+
+            if(novo<0||novo>99999999900)throw Error('Valor final inválido.');
+
+            const alterados=await api('PATCH','lancamentos',{
+                ...filtro,
+                valor:'eq.'+atual
+            },{
+                valor:(novo/100).toFixed(2)
+            });
+
+            if(alterados.length!==1)throw Error('Valor alterado em outro aparelho. Sincronize e tente novamente.');
+        }
+
+        $('janelaSoma').close();
+        alvoSoma=null;
+
+        try{
+            await carregar();
+            if(familia)atualizar();
+        }catch(e){
+            alert('Valor salvo. Sincronize para atualizar a tela. Não repita a operação.');
+        }
+
+    }catch(e){
+        alert(e.message+' — confira o valor antes de tentar novamente.');
+    }finally{
+        ocupado=false;
+        $('confirmarSoma').disabled=false;
+    }
+};
+
+async function status(x){
+    if(ocupado)return;
+    ocupado=true;
+
+    try{
+        await api('PATCH','lancamentos',{
+            id:'eq.'+x.id,
+            familia_id:'eq.'+familia
+        },{pago:!x.pago});
+
+        await carregar();
+        if(familia)atualizar();
+    }catch(e){
+        alert(e.message);
+    }finally{
+        ocupado=false;
+    }
+}
+
+async function excluir(x){
+    if(ocupado)return;
+
+    const grupo=Boolean(x.recorrencia_id);
+
+    if(!confirm(grupo?'Excluir TODOS os meses vinculados, inclusive anteriores, futuros e pagos? Esta ação não pode ser desfeita.':'Excluir este lançamento?'))return;
+
+    ocupado=true;
+
+    try{
+        const filtro={familia_id:'eq.'+familia};
+
+        if(grupo)filtro.recorrencia_id='eq.'+x.recorrencia_id;
+        else filtro.id='eq.'+x.id;
+
+        await api('DELETE','lancamentos',filtro);
+        await carregar();
+
+        if(familia)atualizar();
+    }catch(e){
+        alert(e.message);
+    }finally{
+        ocupado=false;
+    }
+}
+
+function graficos(){
+    $('grafico').replaceChildren();
+
+    for(let i=0;i<3;i++){
+        const m=avancar(base,i);
+        const [r,d]=totais(m);
+        const titulo=document.createElement('p');
+
+        titulo.textContent=nomes[Number(m.slice(5))-1]+'/'+m.slice(0,4)+' | Saldo: '+moeda(r-d);
+        $('grafico').append(titulo);
+
+        [['Receitas',r,'#26a659'],['Despesas',d,'#cc4040']].forEach(([nome,v,cor])=>{
+            const label=document.createElement('div');
+            label.textContent=nome+': '+moeda(v);
+
+            const barra=document.createElement('div');
+            barra.className='barra';
+            barra.style.backgroundColor=cor;
+            barra.style.width=(v/Math.max(r,d,1)*100)+'%';
+
+            $('grafico').append(label,barra);
+        });
+    }
+
+    $('janelaGraficos').showModal();
+}
+
+setInterval(()=>{
+    if(token&&familia&&!document.hidden&&!$('formulario').open&&!$('janelaGraficos').open&&!$('janelaSoma').open)sincronizar();
+},5000);
+
+document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&token&&familia&&!$('janelaSoma').open)sincronizar();
+});
+
+restaurar();
 </script></body></html>
