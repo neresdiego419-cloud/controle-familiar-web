@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -18,7 +19,7 @@
 <dialog id="formulario"><h2 id="titulo"></h2><form id="cadastro"><label>Descrição</label><input id="descricao" required><label>Tipo</label><select id="tipo"><option>Despesa</option><option>Receita</option></select><label>Categoria</label><select id="categoria"><option>Fixa</option><option>Variável</option><option>Parcelada</option><option>Salário</option><option>Outros</option></select><label>Valor por mês ou parcela</label><input id="valor" inputmode="decimal" placeholder="120,50" required><div id="parcelas"><label>Quantidade de parcelas (1 a 120)</label><input id="quantidade" type="number" min="1" max="120" value="1"></div><div id="escopoEdicao" hidden><label>Aplicar alteração em</label><select id="modoEdicao"><option value="mes">Somente este mês</option><option value="todos">Todos os meses vinculados</option></select></div><button id="salvar">Salvar</button><button type="button" onclick="$('formulario').close()">Cancelar</button></form></dialog>
 <dialog id="janelaGraficos"><h2>Planejamento de três meses</h2><div id="grafico"></div><button onclick="$('janelaGraficos').close()">Fechar</button></dialog>
 <dialog id="janelaSoma"><h2 id="tituloSoma">Adicionar valor à despesa</h2><p id="infoSoma"></p><form id="formSoma"><label id="labelSoma">Valor adicional</label><input id="valorSoma" inputmode="decimal" placeholder="50,00" required><div id="escopoSoma" hidden><label>Aplicar alteração em</label><select id="modoEscopoSoma"><option value="mes">Somente este mês</option><option value="todos">Todos os meses vinculados</option></select></div><button id="confirmarSoma" style="background:#20864b">Somar valor</button><button type="button" onclick="$('janelaSoma').close()">Cancelar</button></form></dialog>
-<dialog id="janelaSubitens"><h2 id="tituloSubitens">Detalhes da compra</h2><p id="avisoSubitens" style="color:#b9cce5;font-size:14px">Adicione os produtos desta compra. Os itens são um detalhamento e não alteram automaticamente o valor da despesa.</p><div id="listaSubitens"></div><p id="totalSubitens" style="font-weight:bold"></p><form id="formSubitem"><label>Produto / descrição</label><input id="descricaoSubitem" maxlength="160" placeholder="Ex.: Arroz 5 kg" required><label>Valor (R$)</label><input id="valorSubitem" inputmode="decimal" placeholder="25,90" required><button id="adicionarSubitem">Adicionar item</button></form><button type="button" onclick="$('janelaSubitens').close()">Fechar</button></dialog>
+<dialog id="janelaSubitens"><h2 id="tituloSubitens">Detalhes da compra</h2><p id="avisoSubitens" style="color:#b9cce5;font-size:14px">Adicione os produtos desta compra. A soma dos itens atualiza automaticamente o valor da despesa e o total do mês.</p><div id="listaSubitens"></div><p id="totalSubitens" style="font-weight:bold"></p><form id="formSubitem"><label>Produto / descrição</label><input id="descricaoSubitem" maxlength="160" placeholder="Ex.: Arroz 5 kg" required><label>Valor (R$)</label><input id="valorSubitem" inputmode="decimal" placeholder="25,90" required><button id="adicionarSubitem">Adicionar item</button></form><button type="button" onclick="$('janelaSubitens').close()">Fechar</button></dialog>
 <script>
 const URL_BASE='https://uizbahfepzslcbbolftg.supabase.co';
 const CHAVE='sb_publishable_cnSoZSfTQDVtKKzI7tBVRQ_NeyV4nRF';
@@ -53,12 +54,200 @@ $('lista').replaceChildren();dados(mesAtual).forEach(x=>{const item=document.cre
 function abrir(x=null){editando=x;$('titulo').textContent=x?'Editar lançamento':'Novo lançamento';$('descricao').value=x?x.descricao:'';$('tipo').value=x&&x.tipo==='receita'?'Receita':'Despesa';$('categoria').value=x?(x.categoria||'Outros'):'Variável';$('valor').value=x?String(x.valor).replace('.',','):'';$('quantidade').value=x&&x.total_parcelas?String(x.total_parcelas):'1';$('categoria').disabled=false;$('tipo').disabled=!!(x&&x.recorrencia_id);$('escopoEdicao').hidden=!(x&&x.recorrencia_id);$('modoEdicao').value='mes';mostrarParcelas();$('formulario').showModal();}
 function mostrarParcelas(){const visivel=$('categoria').value==='Parcelada';$('parcelas').hidden=!visivel;$('quantidade').disabled=!visivel;}$('categoria').onchange=mostrarParcelas;
 $('cadastro').onsubmit=async e=>{e.preventDefault();if(ocupado){alert('Aguarde a sincronização e tente novamente.');return;}const texto=normalizarValor($('valor').value),v=Number(texto),nome=$('descricao').value.trim();if(!nome||!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){alert('Informe uma descrição e um valor válido.');return;}const dados={descricao:nome,tipo:$('tipo').value.toLowerCase(),categoria:$('categoria').value,valor:v.toFixed(2)};ocupado=true;$('salvar').disabled=true;try{if(editando){const n=dados.categoria==='Parcelada'?Number($('quantidade').value):1;if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');if(dados.categoria!==editando.categoria||(dados.categoria==='Parcelada'&&n!==editando.total_parcelas)){if(!confirm('Alterar a categoria ou parcelas a partir deste mês? Repetições futuras pendentes do grupo antigo serão substituídas.'))return;}if(editando.recorrencia_id&&$('modoEdicao').value==='mes'&&dados.categoria===editando.categoria&&(dados.categoria!=='Parcelada'||n===editando.total_parcelas)){await api('PATCH','lancamentos',{id:'eq.'+editando.id,familia_id:'eq.'+familia},{descricao:dados.descricao,valor:dados.valor});}else{await api('POST','rpc/editar_categoria_lancamento',{},{p_id:editando.id,p_descricao:dados.descricao,p_tipo:dados.tipo,p_categoria:dados.categoria,p_valor:dados.valor,p_quantidade:n});}}else{const fixa=dados.categoria==='Fixa',parcelada=dados.categoria==='Parcelada',n=parcelada?Number($('quantidade').value):1;if(!Number.isInteger(n)||n<1||n>120)throw Error('Informe de 1 a 120 parcelas.');const grupo=fixa||parcelada?crypto.randomUUID():null,novos=[];for(let i=0;i<n;i++){novos.push({...dados,familia_id:familia,vencimento:avancar(mesAtual,i)+'-01',pago:false,recorrencia_id:grupo,recorrencia_ativa:fixa,parcela_atual:parcelada?i+1:null,total_parcelas:parcelada?n:null});}await api('POST','lancamentos',{},novos);}$('formulario').close();await carregar();if(familia)atualizar();}catch(e){alert(e.message);}finally{ocupado=false;$('salvar').disabled=false;}};
-/* NOVA FUNÇÃO: SOMAR DIRETAMENTE NO BANCO */
+
+/* CONTROLE DOS SUBITENS DA COMPRA */
 let despesaSubitens=null, subitensAtuais=[];
-async function abrirSubitens(x){if(ocupado)return;despesaSubitens=x;$('tituloSubitens').textContent='Itens: '+x.descricao;$('listaSubitens').textContent='Carregando itens...';$('totalSubitens').textContent='';$('descricaoSubitem').value='';$('valorSubitem').value='';$('janelaSubitens').showModal();try{await carregarSubitens();}catch(e){$('listaSubitens').textContent='Não foi possível carregar os itens: '+e.message;}}
-async function carregarSubitens(){if(!despesaSubitens)return;subitensAtuais=await api('GET','lancamento_subitens',{select:'id,descricao,valor,created_at',familia_id:'eq.'+familia,parent_lancamento_id:'eq.'+String(despesaSubitens.id),order:'created_at.asc'});renderizarSubitens();}
-function renderizarSubitens(){const lista=$('listaSubitens');lista.replaceChildren();let total=0;if(!subitensAtuais.length){lista.textContent='Nenhum item adicionado ainda.';}subitensAtuais.forEach(it=>{total+=centavos(it.valor);const linha=document.createElement('div');linha.className='item';const texto=document.createElement('span');texto.textContent=it.descricao+' — '+moeda(centavos(it.valor));const excluirItem=botao('Excluir',async()=>{if(ocupado||!confirm('Excluir este item?'))return;ocupado=true;try{await api('DELETE','lancamento_subitens',{id:'eq.'+it.id,familia_id:'eq.'+familia,parent_lancamento_id:'eq.'+String(despesaSubitens.id)});await carregarSubitens();}catch(e){alert(e.message);}finally{ocupado=false;}});excluirItem.style.width='90px';linha.append(texto,excluirItem);lista.append(linha);});$('totalSubitens').textContent='Total dos itens: '+moeda(total)+' | Despesa: '+moeda(centavos(despesaSubitens.valor));}
-$('formSubitem').onsubmit=async e=>{e.preventDefault();if(ocupado||!despesaSubitens)return;const descricao=$('descricaoSubitem').value.trim(),texto=normalizarValor($('valorSubitem').value),valor=Number(texto);if(!descricao||descricao.length>160||!/^[0-9]+(\.[0-9]{1,2})?$/.test(texto)||!Number.isFinite(valor)||valor<=0||valor>999999999){alert('Informe a descrição e um valor válido.');return;}ocupado=true;$('adicionarSubitem').disabled=true;try{await api('POST','lancamento_subitens',{},[{familia_id:String(familia),parent_lancamento_id:String(despesaSubitens.id),descricao,valor:valor.toFixed(2)}]);$('descricaoSubitem').value='';$('valorSubitem').value='';await carregarSubitens();}catch(e){alert(e.message);}finally{ocupado=false;$('adicionarSubitem').disabled=false;}};
+
+async function abrirSubitens(x){
+    if(ocupado)return;
+    despesaSubitens=x;
+    $('tituloSubitens').textContent='Itens: '+x.descricao;
+    $('listaSubitens').textContent='Carregando itens...';
+    $('totalSubitens').textContent='';
+    $('descricaoSubitem').value='';
+    $('valorSubitem').value='';
+    $('janelaSubitens').showModal();
+
+    try{
+        await carregarSubitens();
+        await sincronizarValorCompra();
+    }catch(e){
+        $('listaSubitens').textContent='Não foi possível carregar os itens: '+e.message;
+    }
+}
+
+async function carregarSubitens(){
+    if(!despesaSubitens)return;
+
+    subitensAtuais=await api(
+        'GET',
+        'lancamento_subitens',
+        {
+            select:'id,descricao,valor,created_at',
+            familia_id:'eq.'+familia,
+            parent_lancamento_id:'eq.'+String(despesaSubitens.id),
+            order:'created_at.asc'
+        }
+    );
+
+    renderizarSubitens();
+}
+
+/* NOVA FUNÇÃO: ATUALIZA O VALOR DA COMPRA PRINCIPAL */
+async function sincronizarValorCompra(){
+    if(!despesaSubitens)return;
+
+    // Soma os valores de todos os produtos em centavos
+    const totalCentavos=subitensAtuais.reduce(
+        (soma,item)=>soma+centavos(item.valor),
+        0
+    );
+
+    // Converte a soma para reais
+    const valorFinal=(totalCentavos/100).toFixed(2);
+
+    // Salva o total na despesa principal do Supabase
+    const alterados=await api(
+        'PATCH',
+        'lancamentos',
+        {
+            id:'eq.'+String(despesaSubitens.id),
+            familia_id:'eq.'+String(familia)
+        },
+        {
+            valor:valorFinal
+        }
+    );
+
+    if(alterados.length!==1){
+        throw Error('Não foi possível atualizar o valor da compra principal.');
+    }
+
+    // Atualiza o lançamento que está aberto
+    despesaSubitens.valor=valorFinal;
+
+    // Atualiza também a lista de lançamentos em memória
+    const principal=registros.find(
+        x=>String(x.id)===String(despesaSubitens.id)
+    );
+
+    if(principal){
+        principal.valor=valorFinal;
+    }
+
+    // Atualiza os totais e os valores exibidos na tela
+    atualizar();
+    renderizarSubitens();
+}
+
+function renderizarSubitens(){
+    const lista=$('listaSubitens');
+    lista.replaceChildren();
+
+    let total=0;
+
+    if(!subitensAtuais.length){
+        lista.textContent='Nenhum item adicionado ainda.';
+    }
+
+    subitensAtuais.forEach(it=>{
+        total+=centavos(it.valor);
+
+        const linha=document.createElement('div');
+        linha.className='item';
+
+        const texto=document.createElement('span');
+        texto.textContent=it.descricao+' — '+moeda(centavos(it.valor));
+
+        const excluirItem=botao('Excluir',async()=>{
+            if(ocupado||!confirm('Excluir este item?'))return;
+
+            ocupado=true;
+
+            try{
+                await api(
+                    'DELETE',
+                    'lancamento_subitens',
+                    {
+                        id:'eq.'+it.id,
+                        familia_id:'eq.'+familia,
+                        parent_lancamento_id:'eq.'+String(despesaSubitens.id)
+                    }
+                );
+
+                // Recarrega os itens e recalcula a compra
+                await carregarSubitens();
+                await sincronizarValorCompra();
+
+            }catch(e){
+                alert(e.message);
+            }finally{
+                ocupado=false;
+            }
+        });
+
+        excluirItem.style.width='90px';
+        linha.append(texto,excluirItem);
+        lista.append(linha);
+    });
+
+    $('totalSubitens').textContent=
+        'Total dos itens: '+moeda(total)+
+        ' | Despesa: '+moeda(centavos(despesaSubitens.valor));
+}
+
+$('formSubitem').onsubmit=async e=>{
+    e.preventDefault();
+
+    if(ocupado||!despesaSubitens)return;
+
+    const descricao=$('descricaoSubitem').value.trim();
+    const texto=normalizarValor($('valorSubitem').value);
+    const valor=Number(texto);
+
+    if(
+        !descricao||
+        descricao.length>160||
+        !/^[0-9]+(\.[0-9]{1,2})?$/.test(texto)||
+        !Number.isFinite(valor)||
+        valor<=0||
+        valor>999999999
+    ){
+        alert('Informe a descrição e um valor válido.');
+        return;
+    }
+
+    ocupado=true;
+    $('adicionarSubitem').disabled=true;
+
+    try{
+        await api(
+            'POST',
+            'lancamento_subitens',
+            {},
+            [{
+                familia_id:String(familia),
+                parent_lancamento_id:String(despesaSubitens.id),
+                descricao,
+                valor:valor.toFixed(2)
+            }]
+        );
+
+        $('descricaoSubitem').value='';
+        $('valorSubitem').value='';
+
+        // Recarrega a lista e atualiza o valor principal
+        await carregarSubitens();
+        await sincronizarValorCompra();
+
+    }catch(e){
+        alert(e.message);
+    }finally{
+        ocupado=false;
+        $('adicionarSubitem').disabled=false;
+    }
+};
+
 function abrirSoma(x,modo=1){if(ocupado)return;alvoSoma=x;modoSoma=modo;$('tituloSoma').textContent=modo===1?'Adicionar valor à despesa':'Subtrair valor da despesa';$('labelSoma').textContent=modo===1?'Valor adicional':'Valor a descontar';$('confirmarSoma').textContent=modo===1?'Somar valor':'Subtrair valor';$('confirmarSoma').style.background=modo===1?'#20864b':'#b93838';$('infoSoma').textContent=x.descricao+' | Valor atual: '+moeda(centavos(x.valor))+(x.recorrencia_id&&['Fixa','Parcelada'].includes(x.categoria)?' — escolha quais meses deseja alterar.':' — somente este lançamento.');$('escopoSoma').hidden=!x.recorrencia_id;$('modoEscopoSoma').value='mes';$('valorSoma').value='';$('janelaSoma').showModal();}
 $('formSoma').onsubmit=async e=>{e.preventDefault();if(ocupado||!alvoSoma)return;const texto=normalizarValor($('valorSoma').value),v=Number(texto);if(!/^\d+(\.\d{1,2})?$/.test(texto)||!Number.isFinite(v)||v<=0||v>999999999){alert('Informe um valor válido.');return;}ocupado=true;$('confirmarSoma').disabled=true;try{if(alvoSoma.recorrencia_id&&$('modoEscopoSoma').value==='todos'){if(!confirm('Alterar todos os meses vinculados, inclusive pagos?'))return;await api('POST','rpc/somar_despesa',{},{p_id:String(alvoSoma.id),p_valor:(modoSoma*v).toFixed(2)});}else{const filtro={id:'eq.'+alvoSoma.id,familia_id:'eq.'+familia};const linhas=await api('GET','lancamentos',{...filtro,select:'id,valor'});if(linhas.length!==1)throw Error('Despesa não encontrada.');const atual=linhas[0].valor,novo=centavos(atual)+modoSoma*centavos(v);if(novo<0||novo>99999999900)throw Error('Valor final inválido.');const alterados=await api('PATCH','lancamentos',{...filtro,valor:'eq.'+atual},{valor:(novo/100).toFixed(2)});if(alterados.length!==1)throw Error('Valor alterado em outro aparelho. Sincronize e tente novamente.');}$('janelaSoma').close();alvoSoma=null;try{await carregar();if(familia)atualizar();}catch(e){alert('Valor salvo. Sincronize para atualizar a tela. Não repita a operação.');}}catch(e){alert(e.message+' — confira o valor antes de tentar novamente.');}finally{ocupado=false;$('confirmarSoma').disabled=false;}};
 async function status(x){if(ocupado)return;ocupado=true;try{await api('PATCH','lancamentos',{id:'eq.'+x.id,familia_id:'eq.'+familia},{pago:!x.pago});await carregar();if(familia)atualizar();}catch(e){alert(e.message);}finally{ocupado=false;}}
